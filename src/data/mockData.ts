@@ -8,6 +8,28 @@ import {
   Student,
   TimeSlot,
 } from '../types/lab';
+import {
+  formatDisplayDate,
+  formatShortDate,
+  getRelativeIsoDate,
+} from '../utils/dates';
+
+const TODAY_ISO = getRelativeIsoDate(0);
+const TODAY_DISPLAY = formatDisplayDate(TODAY_ISO);
+const YESTERDAY_DISPLAY = formatDisplayDate(getRelativeIsoDate(-1));
+const IN_2_DAYS_ISO = getRelativeIsoDate(2);
+const IN_2_DAYS_DISPLAY = formatDisplayDate(IN_2_DAYS_ISO);
+const IN_3_DAYS_SHORT = formatShortDate(getRelativeIsoDate(3));
+const DAYS_AGO_3_ISO = getRelativeIsoDate(-3);
+const DAYS_AGO_3_DISPLAY = formatDisplayDate(DAYS_AGO_3_ISO);
+const DAYS_AGO_5_DISPLAY = formatDisplayDate(getRelativeIsoDate(-5));
+const DAYS_AGO_7_ISO = getRelativeIsoDate(-7);
+const DAYS_AGO_7_DISPLAY = formatDisplayDate(DAYS_AGO_7_ISO);
+const DAYS_AGO_9_DISPLAY = formatDisplayDate(getRelativeIsoDate(-9));
+const DAYS_AGO_13_ISO = getRelativeIsoDate(-13);
+const DAYS_AGO_13_DISPLAY = formatDisplayDate(DAYS_AGO_13_ISO);
+const DAYS_AGO_15_DISPLAY = formatDisplayDate(getRelativeIsoDate(-15));
+const DAYS_AGO_4_DISPLAY = formatDisplayDate(getRelativeIsoDate(-4));
 
 export const LAB_HERO_IMAGE = '/src/assets/images/lab_hero_facility_1796358102883.jpg';
 export const AUTH_BG_IMAGE = '/assets/aistudio/image_a54a35fa.png';
@@ -189,7 +211,7 @@ export const INITIAL_SECTIONS: LabSection[] = [
       'LiPo Balance Charging Vault',
       'Motion Capture Calibration Array',
     ],
-    maintenanceNote: 'Scheduled net inspection on 05 Dec (09:00 AM–01:00 PM)',
+    maintenanceNote: `Scheduled net inspection on ${IN_3_DAYS_SHORT} (09:00 AM–01:00 PM)`,
     imageUrl: '/src/assets/images/bay_drone_1796358103891.jpg',
   },
   {
@@ -276,14 +298,18 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'robotics',
     sectionName: 'Robotics Bay',
     seatNumber: 'R-08',
-    date: '2026-12-02',
-    displayDate: '02 Dec 2026',
+    date: TODAY_ISO,
+    displayDate: TODAY_DISPLAY,
     slotId: 'slot-3',
     slotLabel: '02:00 PM – 04:00 PM',
-    reason: 'Capstone / Final Year Project',
+    reason: 'Soldering motor driver board and tuning ROS2 arm trajectory for capstone',
     status: 'Booked',
     checkInMethod: null,
-    createdAt: '01 Dec 2026, 04:12 PM',
+    createdAt: `${YESTERDAY_DISPLAY}, 04:12 PM`,
+    requestedEquipment: [
+      '6x ROS2 Mobile Manipulator Rigs',
+      '10x Hakko FX-888D Soldering Stations',
+    ],
   },
   {
     id: 'bk-2',
@@ -293,14 +319,16 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'drone',
     sectionName: 'Drone Flight Cage',
     seatNumber: 'D-04',
-    date: '2026-12-04',
-    displayDate: '04 Dec 2026',
+    date: IN_2_DAYS_ISO,
+    displayDate: IN_2_DAYS_DISPLAY,
     slotId: 'slot-1',
-    slotLabel: '10:00 AM – 12:00 PM',
-    reason: 'Club / Competition Prep',
+    slotLabel: '09:00 AM – 11:00 AM',
+    reason: 'Indoor hover stability check and telemetry calibration for aero competition',
     status: 'Booked',
     checkInMethod: null,
-    createdAt: '02 Dec 2026, 09:30 AM',
+    createdAt: `${TODAY_DISPLAY}, 09:30 AM`,
+    requestedEquipment: ['4x Pixhawk 6X Telemetry Stations'],
+    teammates: 'AE22B055',
   },
   {
     id: 'bk-3',
@@ -310,16 +338,16 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'ai',
     sectionName: 'AI Compute Lab',
     seatNumber: 'A-11',
-    date: '2026-11-29',
-    displayDate: '29 Nov 2026',
+    date: DAYS_AGO_3_ISO,
+    displayDate: DAYS_AGO_3_DISPLAY,
     slotId: 'slot-1',
-    slotLabel: '10:00 AM – 12:00 PM',
-    reason: 'Capstone / Final Year Project',
+    slotLabel: '09:00 AM – 11:00 AM',
+    reason: 'Training object detection model for autonomous rover vision pipeline',
     status: 'Checked-in',
     checkInMethod: 'GPS',
-    checkedInAt: '29 Nov 2026, 09:58 AM',
+    checkedInAt: `${DAYS_AGO_3_DISPLAY}, 08:58 AM`,
     distanceMeters: 16,
-    createdAt: '27 Nov 2026, 02:15 PM',
+    createdAt: `${DAYS_AGO_5_DISPLAY}, 02:15 PM`,
   },
   {
     id: 'bk-4',
@@ -329,14 +357,14 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'drone',
     sectionName: 'Drone Flight Cage',
     seatNumber: 'D-02',
-    date: '2026-11-25',
-    displayDate: '25 Nov 2026',
+    date: DAYS_AGO_7_ISO,
+    displayDate: DAYS_AGO_7_DISPLAY,
     slotId: 'slot-4',
-    slotLabel: '04:00 PM – 06:00 PM',
-    reason: 'Independent Prototyping',
+    slotLabel: '04:30 PM – 06:30 PM',
+    reason: 'ESC firmware flashing and independent quadcopter frame prototyping',
     status: 'Cancelled',
     checkInMethod: null,
-    createdAt: '23 Nov 2026, 11:05 AM',
+    createdAt: `${DAYS_AGO_9_DISPLAY}, 11:05 AM`,
   },
   {
     id: 'bk-5',
@@ -346,16 +374,16 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'robotics',
     sectionName: 'Robotics Bay',
     seatNumber: 'R-14',
-    date: '2026-11-19',
-    displayDate: '19 Nov 2026',
+    date: DAYS_AGO_13_ISO,
+    displayDate: DAYS_AGO_13_DISPLAY,
     slotId: 'slot-1',
     slotLabel: '09:00 AM – 11:00 AM',
-    reason: 'Course Lab Assignment',
+    reason: 'Mechatronics lab PID servo controller benchmarking assignment',
     status: 'No-show',
     checkInMethod: null,
-    createdAt: '17 Nov 2026, 06:40 PM',
+    createdAt: `${DAYS_AGO_15_DISPLAY}, 06:40 PM`,
   },
-  // Other students' bookings for today (02 Dec 2026) for Admin & Lab In-Charge views
+  // Other students' bookings for today for Admin & Lab In-Charge views
   {
     id: 'bk-6',
     refCode: 'IL-2026-4820',
@@ -364,16 +392,16 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'ai',
     sectionName: 'AI Compute Lab',
     seatNumber: 'A-03',
-    date: '2026-12-02',
-    displayDate: '02 Dec 2026',
+    date: TODAY_ISO,
+    displayDate: TODAY_DISPLAY,
     slotId: 'slot-1',
     slotLabel: '09:00 AM – 11:00 AM',
-    reason: 'Research & Thesis Work',
+    reason: 'Fine-tuning multimodal edge vision transformer for thesis evaluation',
     status: 'Checked-in',
     checkInMethod: 'GPS',
-    checkedInAt: '02 Dec 2026, 08:56 AM',
+    checkedInAt: `${TODAY_DISPLAY}, 08:56 AM`,
     distanceMeters: 12,
-    createdAt: '01 Dec 2026, 10:15 AM',
+    createdAt: `${YESTERDAY_DISPLAY}, 10:15 AM`,
   },
   {
     id: 'bk-7',
@@ -383,15 +411,15 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'robotics',
     sectionName: 'Robotics Bay',
     seatNumber: 'R-03',
-    date: '2026-12-02',
-    displayDate: '02 Dec 2026',
+    date: TODAY_ISO,
+    displayDate: TODAY_DISPLAY,
     slotId: 'slot-2',
     slotLabel: '11:30 AM – 01:30 PM',
-    reason: 'Capstone / Final Year Project',
+    reason: 'Oscilloscope debugging on custom STM32 CAN-bus controller',
     status: 'Checked-in',
     checkInMethod: 'Manual',
-    checkedInAt: '02 Dec 2026, 11:34 AM',
-    createdAt: '01 Dec 2026, 01:45 PM',
+    checkedInAt: `${TODAY_DISPLAY}, 11:34 AM`,
+    createdAt: `${YESTERDAY_DISPLAY}, 01:45 PM`,
   },
   {
     id: 'bk-8',
@@ -401,15 +429,15 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'drone',
     sectionName: 'Drone Flight Cage',
     seatNumber: 'D-01',
-    date: '2026-12-02',
-    displayDate: '02 Dec 2026',
+    date: TODAY_ISO,
+    displayDate: TODAY_DISPLAY,
     slotId: 'slot-3',
     slotLabel: '02:00 PM – 04:00 PM',
-    reason: 'Club / Competition Prep',
+    reason: 'Optical flow drift test inside flight cage with motion capture array',
     status: 'Manual Pending',
     checkInMethod: null,
     distanceMeters: 68,
-    createdAt: '01 Dec 2026, 05:20 PM',
+    createdAt: `${YESTERDAY_DISPLAY}, 05:20 PM`,
     notes: 'Indoor GPS drift near Hangar Gate B',
   },
   {
@@ -420,14 +448,14 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'ai',
     sectionName: 'AI Compute Lab',
     seatNumber: 'A-09',
-    date: '2026-12-02',
-    displayDate: '02 Dec 2026',
+    date: TODAY_ISO,
+    displayDate: TODAY_DISPLAY,
     slotId: 'slot-3',
     slotLabel: '02:00 PM – 04:00 PM',
-    reason: 'Capstone / Final Year Project',
+    reason: 'Stereo depth estimation training run on local dataset NAS',
     status: 'Booked',
     checkInMethod: null,
-    createdAt: '01 Dec 2026, 07:10 PM',
+    createdAt: `${YESTERDAY_DISPLAY}, 07:10 PM`,
   },
   {
     id: 'bk-10',
@@ -437,14 +465,14 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'robotics',
     sectionName: 'Robotics Bay',
     seatNumber: 'R-12',
-    date: '2026-12-02',
-    displayDate: '02 Dec 2026',
+    date: TODAY_ISO,
+    displayDate: TODAY_DISPLAY,
     slotId: 'slot-3',
     slotLabel: '02:00 PM – 04:00 PM',
-    reason: 'Course Lab Assignment',
+    reason: 'Power electronics inverter gate-drive waveform capture',
     status: 'Manual Pending',
     checkInMethod: null,
-    createdAt: '02 Dec 2026, 08:15 AM',
+    createdAt: `${TODAY_DISPLAY}, 08:15 AM`,
     notes: 'Browser location permission blocked on campus Wi-Fi',
   },
   {
@@ -455,26 +483,26 @@ export const INITIAL_BOOKINGS: Booking[] = [
     sectionId: 'ai',
     sectionName: 'AI Compute Lab',
     seatNumber: 'A-14',
-    date: '2026-12-02',
-    displayDate: '02 Dec 2026',
+    date: TODAY_ISO,
+    displayDate: TODAY_DISPLAY,
     slotId: 'slot-4',
     slotLabel: '04:30 PM – 06:30 PM',
-    reason: 'Research & Thesis Work',
+    reason: 'Benchmarking quantized inference latency on Jetson Orin Nano kit',
     status: 'Booked',
     checkInMethod: null,
-    createdAt: '02 Dec 2026, 09:05 AM',
+    createdAt: `${TODAY_DISPLAY}, 09:05 AM`,
   },
 ];
 
 export const INITIAL_NOTICES: LabNotice[] = [
   {
     id: 'notice-1',
-    title: 'Drone Bay Maintenance — 05 Dec',
+    title: `Drone Bay Maintenance — ${IN_3_DAYS_SHORT}`,
     message:
       'Closed 09:00 AM–01:00 PM for safety net inspection. Check in within 15 mins of slot start to avoid a no-show.',
     type: 'maintenance',
     active: true,
-    createdAt: '01 Dec 2026',
+    createdAt: YESTERDAY_DISPLAY,
   },
   {
     id: 'notice-2',
@@ -483,7 +511,7 @@ export const INITIAL_NOTICES: LabNotice[] = [
       'Students must verify location within 50 metres of the Innovation Lab entrance. Contact the Lab In-Charge desk for manual override if GPS drifts indoors.',
     type: 'policy',
     active: true,
-    createdAt: '28 Nov 2026',
+    createdAt: DAYS_AGO_4_DISPLAY,
   },
 ];
 

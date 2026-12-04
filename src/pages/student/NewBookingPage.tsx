@@ -10,21 +10,21 @@ import {
   Users,
   Check,
   Info,
+  Loader2,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
+import {
+  formatDisplayDate,
+  getRelativeIsoDate,
+  getTodayIsoDate,
+  getUpcomingDateOptions,
+} from '../../utils/dates';
 
 const MAX_PURPOSE_LENGTH = 200;
 const MIN_PURPOSE_LENGTH = 5;
-
-const QUICK_DATES = [
-  { value: '2026-12-03', label: '03 Dec', sub: 'Thu' },
-  { value: '2026-12-04', label: '04 Dec', sub: 'Fri' },
-  { value: '2026-12-05', label: '05 Dec', sub: 'Sat' },
-  { value: '2026-12-06', label: '06 Dec', sub: 'Sun' },
-];
 
 const PURPOSE_PLACEHOLDERS: Record<string, string> = {
   robotics:
@@ -49,7 +49,14 @@ export const NewBookingPage: React.FC = () => {
   const firstAvailableSec =
     sections.find((s) => s.status === 'Open' && s.freeSeats > 0) || sections[0];
 
-  const [date, setDate] = useState('2026-12-03');
+  const todayIso = useMemo(() => getTodayIsoDate(), []);
+  const maxDateIso = useMemo(
+    () => getRelativeIsoDate(Math.max(1, settings.advanceBookingDays)),
+    [settings.advanceBookingDays]
+  );
+  const quickDates = useMemo(() => getUpcomingDateOptions(4, 0), []);
+
+  const [date, setDate] = useState(() => getRelativeIsoDate(1));
   const [selectedSectionId, setSelectedSectionId] = useState(
     validInitialSec?.id || firstAvailableSec?.id || 'robotics'
   );
@@ -60,6 +67,7 @@ export const NewBookingPage: React.FC = () => {
   const [purposeTouched, setPurposeTouched] = useState(false);
   const [selectedEquipment, setSelectedEquipment] = useState<string[]>([]);
   const [teammates, setTeammates] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedSection =
     sections.find((s) => s.id === selectedSectionId) || sections[0];
@@ -181,17 +189,21 @@ export const NewBookingPage: React.FC = () => {
   const handleBookSeat = (e: React.FormEvent) => {
     e.preventDefault();
     setPurposeTouched(true);
-    if (!canBook || !selectedSection || !selectedSlot) return;
-    const booking = createBooking({
-      date,
-      sectionId: selectedSection.id,
-      slotId: selectedSlot.id,
-      reason: trimmedReason,
-      preferredSeat: seatMode === 'manual' && preferredSeat ? preferredSeat : undefined,
-      requestedEquipment: selectedEquipment.length > 0 ? selectedEquipment : undefined,
-      teammates: teammates.trim() || undefined,
-    });
-    navigate(`/student/confirmation/${booking.id}`);
+    if (!canBook || !selectedSection || !selectedSlot || isSubmitting) return;
+    setIsSubmitting(true);
+    window.setTimeout(() => {
+      const booking = createBooking({
+        date,
+        sectionId: selectedSection.id,
+        slotId: selectedSlot.id,
+        reason: trimmedReason,
+        preferredSeat: seatMode === 'manual' && preferredSeat ? preferredSeat : undefined,
+        requestedEquipment: selectedEquipment.length > 0 ? selectedEquipment : undefined,
+        teammates: teammates.trim() || undefined,
+      });
+      setIsSubmitting(false);
+      navigate(`/student/confirmation/${booking.id}`);
+    }, 180);
   };
 
   const purposePlaceholder =
@@ -240,7 +252,7 @@ export const NewBookingPage: React.FC = () => {
                 01. Select Date
               </label>
               <div className="grid grid-cols-4 gap-2 mb-2.5">
-                {QUICK_DATES.map((qd) => {
+                {quickDates.map((qd) => {
                   const active = date === qd.value;
                   return (
                     <button
@@ -253,7 +265,7 @@ export const NewBookingPage: React.FC = () => {
                           : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="block text-[10px] uppercase tracking-wider opacity-70">
+                      <span className="block text-[10px] uppercase tracking-wider opacity-70 truncate">
                         {qd.sub}
                       </span>
                       <span className="block text-xs font-mono font-semibold tabular-nums">
@@ -266,11 +278,17 @@ export const NewBookingPage: React.FC = () => {
               <input
                 id="booking-date"
                 type="date"
+                min={todayIso}
+                max={maxDateIso}
                 value={date}
                 onChange={(e) => handleSelectDate(e.target.value)}
                 required
                 className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-mono text-[#091426] focus:outline-none focus:ring-2 focus:ring-teal-600/15 focus:border-teal-600"
               />
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Advance booking window: up to {settings.advanceBookingDays} days ahead (
+                {formatDisplayDate(todayIso)} – {formatDisplayDate(maxDateIso)}).
+              </p>
             </div>
 
             {/* Step 2: Lab Section */}
@@ -731,11 +749,20 @@ export const NewBookingPage: React.FC = () => {
 
             <button
               type="submit"
-              disabled={!canBook}
+              disabled={!canBook || isSubmitting}
               className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
-              <span>Confirm Seat Reservation</span>
-              <ArrowRight className="w-4 h-4" />
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Confirming Reservation...</span>
+                </>
+              ) : (
+                <>
+                  <span>Confirm Seat Reservation</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
           </aside>
         </div>

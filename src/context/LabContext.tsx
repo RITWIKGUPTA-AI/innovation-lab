@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 import {
   INITIAL_BOOKINGS,
   INITIAL_MANUAL_REQUESTS,
@@ -22,7 +22,9 @@ import {
   StaffUser,
   Student,
   TimeSlot,
+  ToastMessage,
 } from '../types/lab';
+import { formatDisplayDate, getTodayDisplayDate } from '../utils/dates';
 
 interface LabContextValue {
   students: Student[];
@@ -38,6 +40,14 @@ interface LabContextValue {
   manualRequests: ManualCheckInRequest[];
   settings: LabSettings;
   lastCreatedBookingId: string | null;
+  toasts: ToastMessage[];
+  isLoading: boolean;
+  showToast: (
+    title: string,
+    variant?: ToastMessage['variant'],
+    description?: string
+  ) => void;
+  dismissToast: (id: string) => void;
 
   registerStudent: (payload: {
     rollNumber: string;
@@ -54,6 +64,16 @@ interface LabContextValue {
     expectedRole?: StaffRole
   ) => { ok: boolean; error?: string; role?: StaffRole };
   logoutAdmin: () => void;
+  updateStudentProfile: (payload: {
+    fullName: string;
+    department: string;
+    year: string;
+    email: string;
+  }) => { ok: boolean; error?: string };
+  changeStudentPin: (
+    currentPin: string,
+    newPin: string
+  ) => { ok: boolean; error?: string };
 
   createBooking: (payload: {
     date: string;
@@ -107,16 +127,6 @@ interface LabContextValue {
 
 const LabContext = createContext<LabContextValue | undefined>(undefined);
 
-function formatDisplayDate(isoDate: string): string {
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  const year = Number(parts[0]);
-  const monthIdx = Number(parts[1]) - 1;
-  const day = parts[2];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${day} ${months[monthIdx] || 'Dec'} ${year}`;
-}
-
 function getInitials(name: string): string {
   const tokens = name.trim().split(/\s+/);
   if (tokens.length === 0) return 'ST';
@@ -136,6 +146,27 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [manualRequests, setManualRequests] = useState<ManualCheckInRequest[]>(INITIAL_MANUAL_REQUESTS);
   const [settings, setSettings] = useState<LabSettings>(INITIAL_SETTINGS);
   const [lastCreatedBookingId, setLastCreatedBookingId] = useState<string | null>(INITIAL_BOOKINGS[0].id);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [isLoading] = useState<boolean>(false);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const showToast = useCallback(
+    (
+      title: string,
+      variant: ToastMessage['variant'] = 'success',
+      description?: string
+    ) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, title, description, variant }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3600);
+    },
+    []
+  );
 
   const isAdminAuthenticated = currentStaff?.role === 'admin';
   const isInChargeAuthenticated = currentStaff?.role === 'incharge';
@@ -174,7 +205,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       email: `${normalizedRoll.toLowerCase()}@college.edu`,
       pin: pin?.trim() ? pin.trim() : undefined,
       status: 'Active',
-      registeredAt: '03 Dec 2026',
+      registeredAt: getTodayDisplayDate(),
       totalBookings: 0,
       noShows: 0,
     };
@@ -182,6 +213,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentStudentId(newStudent.id);
     setCurrentStaff(null);
     setIsStudentAuthenticated(true);
+    showToast('Account registered', 'success', `Welcome to InnoLab, ${newStudent.fullName}.`);
     return { ok: true, student: newStudent };
   };
 
@@ -263,6 +295,83 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logoutAdmin = () => {
     setCurrentStaff(null);
+  };
+
+  const updateStudentProfile: LabContextValue['updateStudentProfile'] = ({
+    fullName,
+    department,
+    year,
+    email,
+  }) => {
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim();
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Please enter your full name (at least 2 characters).' };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Please enter a valid college email address.' };
+    }
+
+    setStudents((prev) =>
+      prev.map((stu) =>
+        stu.id === currentStudent.id
+          ? {
+              ...stu,
+              fullName: cleanName,
+              initials: getInitials(cleanName),
+              department: department.trim() || stu.department,
+              year: year.trim() || stu.year,
+              email: cleanEmail,
+            }
+          : stu
+      )
+    );
+    setBookings((prev) =>
+      prev.map((bk) =>
+        bk.studentRoll === currentStudent.rollNumber
+          ? { ...bk, studentName: cleanName }
+          : bk
+      )
+    );
+    showToast('Profile updated', 'success', 'Your student details have been saved.');
+    return { ok: true };
+  };
+
+  const changeStudentPin: LabContextValue['changeStudentPin'] = (
+    currentPin,
+    newPin
+  ) => {
+    const cleanCurrent = currentPin.trim();
+    const cleanNew = newPin.trim();
+
+    if (currentStudent.pin && cleanCurrent !== currentStudent.pin) {
+      return { ok: false, error: 'Current 4-digit PIN is incorrect.' };
+    }
+    if (!cleanNew) {
+      if (settings.requirePinForLogin) {
+        return {
+          ok: false,
+          error: 'A 4-digit PIN is required by current lab security policy.',
+        };
+      }
+      setStudents((prev) =>
+        prev.map((stu) =>
+          stu.id === currentStudent.id ? { ...stu, pin: undefined } : stu
+        )
+      );
+      showToast('PIN removed', 'info', 'You can now sign in with your Roll Number only.');
+      return { ok: true };
+    }
+    if (!/^\d{4}$/.test(cleanNew)) {
+      return { ok: false, error: 'New PIN must be exactly 4 numeric digits.' };
+    }
+    setStudents((prev) =>
+      prev.map((stu) =>
+        stu.id === currentStudent.id ? { ...stu, pin: cleanNew } : stu
+      )
+    );
+    showToast('Security PIN updated', 'success', 'Use your new 4-digit PIN next time you sign in.');
+    return { ok: true };
   };
 
   const createBooking: LabContextValue['createBooking'] = ({
@@ -362,6 +471,11 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
 
+    showToast(
+      'Seat reserved',
+      'success',
+      `${section.name} · Seat ${seatNum} (${newBooking.refCode})`
+    );
     return newBooking;
   };
 
@@ -379,6 +493,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         )
       );
     }
+    if (target) {
+      showToast('Booking cancelled', 'info', `Released ${target.refCode} (${target.sectionName}).`);
+    }
   };
 
   const rescheduleBooking = (
@@ -390,13 +507,14 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const slot = timeSlots.find((s) => s.id === newSlotId);
     if (!slot) return;
     const trimmedReason = newReason?.trim();
+    const formatted = formatDisplayDate(newDate);
     setBookings((prev) =>
       prev.map((b) =>
         b.id === bookingId
           ? {
               ...b,
               date: newDate,
-              displayDate: formatDisplayDate(newDate),
+              displayDate: formatted,
               slotId: slot.id,
               slotLabel: slot.label,
               reason: trimmedReason ? trimmedReason : b.reason,
@@ -405,6 +523,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : b
       )
     );
+    showToast('Booking updated', 'success', `Moved to ${formatted} · ${slot.label}.`);
   };
 
   const updateBookingStatus: LabContextValue['updateBookingStatus'] = (
@@ -413,7 +532,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     method = null,
     distanceMeters
   ) => {
+    const target = bookings.find((b) => b.id === bookingId);
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const todayLabel = getTodayDisplayDate();
     setBookings((prev) =>
       prev.map((b) =>
         b.id === bookingId
@@ -421,12 +542,17 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ...b,
               status,
               checkInMethod: method ?? b.checkInMethod,
-              checkedInAt: status === 'Checked-in' ? `02 Dec 2026, ${nowTime}` : b.checkedInAt,
+              checkedInAt: status === 'Checked-in' ? `${todayLabel}, ${nowTime}` : b.checkedInAt,
               distanceMeters: distanceMeters ?? b.distanceMeters,
             }
           : b
       )
     );
+    if (target && status === 'Checked-in') {
+      showToast('Check-in recorded', 'success', `${target.studentName} · Seat ${target.seatNumber}`);
+    } else if (target && status === 'No-show') {
+      showToast('Marked as no-show', 'info', `${target.refCode} · ${target.studentName}`);
+    }
   };
 
   const requestManualCheckIn: LabContextValue['requestManualCheckIn'] = (
@@ -457,6 +583,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'Pending',
     };
     setManualRequests((prev) => [newReq, ...prev]);
+    showToast('Manual check-in requested', 'info', 'Sent to the Lab In-Charge verification desk.');
   };
 
   const addStudent: LabContextValue['addStudent'] = (student) => {
@@ -464,11 +591,12 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...student,
       id: `stu-${Date.now()}`,
       initials: getInitials(student.fullName),
-      registeredAt: '02 Dec 2026',
+      registeredAt: getTodayDisplayDate(),
       totalBookings: 0,
       noShows: 0,
     };
     setStudents((prev) => [newStu, ...prev]);
+    showToast('Student added', 'success', `${newStu.fullName} (${newStu.rollNumber})`);
   };
 
   const toggleStudentRestriction = (studentId: string) => {
@@ -525,13 +653,15 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateSettings = (patch: Partial<LabSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
+    showToast('Settings saved', 'success', 'Lab policy changes are now active.');
   };
 
   const addNotice = (notice: Omit<LabNotice, 'id' | 'createdAt'>) => {
     setNotices((prev) => [
-      { ...notice, id: `notice-${Date.now()}`, createdAt: '02 Dec 2026' },
+      { ...notice, id: `notice-${Date.now()}`, createdAt: getTodayDisplayDate() },
       ...prev,
     ]);
+    showToast('Notice published', 'success', notice.title);
   };
 
   const toggleNoticeActive = (noticeId: string) => {
@@ -542,6 +672,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteNotice = (noticeId: string) => {
     setNotices((prev) => prev.filter((n) => n.id !== noticeId));
+    showToast('Notice removed', 'info');
   };
 
   const handleManualRequest = (requestId: string, decision: 'Approved' | 'Declined') => {
@@ -622,11 +753,17 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         manualRequests,
         settings,
         lastCreatedBookingId,
+        toasts,
+        isLoading,
+        showToast,
+        dismissToast,
         registerStudent,
         loginStudent,
         logoutStudent,
         loginAdmin,
         logoutAdmin,
+        updateStudentProfile,
+        changeStudentPin,
         createBooking,
         cancelBooking,
         rescheduleBooking,

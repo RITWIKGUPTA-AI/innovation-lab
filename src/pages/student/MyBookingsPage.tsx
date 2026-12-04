@@ -5,6 +5,7 @@ import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
 import { Booking } from '../../types/lab';
+import { getTodayIsoDate } from '../../utils/dates';
 
 export const MyBookingsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export const MyBookingsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
   const [changingBooking, setChangingBooking] = useState<Booking | null>(null);
-  const [newDate, setNewDate] = useState('2026-12-03');
+  const [newDate, setNewDate] = useState(() => getTodayIsoDate());
   const [newSlotId, setNewSlotId] = useState('slot-2');
   const [newReason, setNewReason] = useState('');
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
@@ -256,9 +257,10 @@ export const MyBookingsPage: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  min={getTodayIsoDate()}
                   value={newDate}
                   onChange={(e) => setNewDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono focus:outline-none focus:border-teal-600"
                   required
                 />
               </div>

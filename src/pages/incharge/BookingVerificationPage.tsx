@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import jsQR from 'jsqr';
 import {
   Search,
   ShieldCheck,
@@ -7,6 +8,9 @@ import {
   XCircle,
   X,
   ChevronRight,
+  QrCode,
+  Camera,
+  Upload,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { InChargeLayout } from '../../components/layouts/InChargeLayout';
@@ -14,10 +18,146 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
 
 export const BookingVerificationPage: React.FC = () => {
-  const { bookings, updateBookingStatus } = useLab();
+  const { bookings, updateBookingStatus, showToast } = useLab();
 
   const [lookup, setLookup] = useState('IL-2026-4819');
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Camera QR Scanner state
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+  }, []);
+
+  const handleDecodedCode = useCallback(
+    (raw: string) => {
+      const cleaned = raw.trim().toUpperCase();
+      if (!cleaned) return;
+      stopCamera();
+      setScannerOpen(false);
+      setLookup(cleaned);
+      setFeedback(null);
+      showToast('QR pass scanned', 'info', `Loaded reference ${cleaned}`);
+    },
+    [stopCamera, showToast]
+  );
+
+  const startCamera = useCallback(async () => {
+    setCameraError(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError(
+        'Camera access is unavailable in this browser. Upload a QR pass image instead.'
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+        setCameraActive(true);
+
+        const scanFrame = () => {
+          const video = videoRef.current;
+          const canvas = canvasRef.current;
+          if (!video || !canvas || !streamRef.current) return;
+
+          if (video.readyState === video.HAVE_ENOUGH_DATA) {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (ctx) {
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
+                inversionAttempts: 'dontInvert',
+              });
+              if (decoded?.data) {
+                handleDecodedCode(decoded.data);
+                return;
+              }
+            }
+          }
+          rafRef.current = window.requestAnimationFrame(scanFrame);
+        };
+
+        rafRef.current = window.requestAnimationFrame(scanFrame);
+      }
+    } catch {
+      setCameraError(
+        'Could not start camera (permission denied or no camera attached). You can upload a QR image file below.'
+      );
+      stopCamera();
+    }
+  }, [handleDecodedCode, stopCamera]);
+
+  useEffect(() => {
+    if (scannerOpen) {
+      startCamera();
+    } else {
+      stopCamera();
+    }
+    return () => {
+      stopCamera();
+    };
+  }, [scannerOpen, startCamera, stopCamera]);
+
+  const handleUploadQrImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+        if (decoded?.data) {
+          handleDecodedCode(decoded.data);
+        } else {
+          setCameraError(
+            'No valid QR code detected in that image. Try a clearer pass screenshot.'
+          );
+          showToast('QR not detected', 'error', 'No readable QR code found in image.');
+        }
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const normalized = lookup.trim().toUpperCase();
   const matchedBooking = bookings.find(
@@ -41,11 +181,122 @@ export const BookingVerificationPage: React.FC = () => {
   return (
     <InChargeLayout
       title="Booking Verification"
-      subtitle="Verify student pass reference numbers and confirm bay/seat eligibility at lab entry"
+      subtitle="Scan student QR passes or enter reference numbers to confirm seat eligibility"
+      actions={
+        <button
+          type="button"
+          onClick={() => setScannerOpen((open) => !open)}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            scannerOpen
+              ? 'bg-teal-600 hover:bg-teal-700 text-white'
+              : 'bg-[#091426] hover:bg-[#132544] text-white'
+          }`}
+        >
+          <QrCode className="w-4 h-4 text-teal-300" />
+          <span>{scannerOpen ? 'Close QR Scanner' : 'Scan QR Pass'}</span>
+        </button>
+      }
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Lookup & Verification Card */}
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-7 space-y-4">
+          <AnimatePresence initial={false}>
+            {scannerOpen && (
+              <motion.section
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2 }}
+                className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+              >
+                <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#091426]">
+                    <Camera className="w-4 h-4 text-teal-600" />
+                    <span>Live QR Pass Scanner</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadQrImage}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-[#091426]"
+                    >
+                      <Upload className="w-3 h-3 text-teal-600" />
+                      <span>Upload QR Image</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScannerOpen(false)}
+                      aria-label="Close scanner"
+                      className="p-1 rounded-md text-slate-400 hover:text-[#091426] hover:bg-slate-100"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-5 bg-[#091426] relative flex flex-col items-center justify-center min-h-[240px]">
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    className={`w-full max-h-64 rounded-lg object-cover ${
+                      cameraActive ? 'block' : 'hidden'
+                    }`}
+                  />
+                  <canvas ref={canvasRef} className="hidden" />
+
+                  {cameraActive && (
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="w-44 h-44 border-2 border-teal-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(9,20,38,0.45)]" />
+                    </div>
+                  )}
+
+                  {!cameraActive && !cameraError && (
+                    <p className="text-xs text-slate-300">Starting camera viewfinder...</p>
+                  )}
+
+                  {cameraError && (
+                    <div className="max-w-sm text-center space-y-3 py-4">
+                      <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
+                      <p className="text-xs text-slate-200 leading-relaxed">
+                        {cameraError}
+                      </p>
+                      <div className="flex items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={startCamera}
+                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"
+                        >
+                          Retry Camera
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Upload QR PNG</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                  <span>Point camera at a student&apos;s InnoLab confirmation QR code</span>
+                  <span className="text-slate-400 whitespace-nowrap">Auto-detect active</span>
+                </div>
+              </motion.section>
+            )}
+          </AnimatePresence>
+
           <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
             <label
               htmlFor="verify-lookup"
@@ -244,8 +495,8 @@ export const BookingVerificationPage: React.FC = () => {
                     No Matching Pass Found
                   </p>
                   <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                    Check the Reference ID or Roll Number, or select an expected arrival
-                    from the right panel.
+                    Check the Reference ID or Roll Number, scan a QR pass, or select an
+                    expected arrival from the right panel.
                   </p>
                 </motion.div>
               )}

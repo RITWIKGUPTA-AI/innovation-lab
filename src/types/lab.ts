@@ -120,3 +120,10 @@ export interface LabSettings {
   requirePinForLogin: boolean;
   allowManualOverride: boolean;
 }
+
+export interface ToastMessage {
+  id: string;
+  title: string;
+  description?: string;
+  variant: 'success' | 'error' | 'info';
+}

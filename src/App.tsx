@@ -11,6 +11,8 @@ import { NewBookingPage } from './pages/student/NewBookingPage';
 import { BookingConfirmationPage } from './pages/student/BookingConfirmationPage';
 import { MyBookingsPage } from './pages/student/MyBookingsPage';
 import { GpsCheckInPage } from './pages/student/GpsCheckInPage';
+import { StudentProfilePage } from './pages/student/StudentProfilePage';
+import { ToastViewport } from './components/common/ToastViewport';
 
 // Admin Pages
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
@@ -140,6 +142,14 @@ export default function App() {
               </RequireStudentAuth>
             }
           />
+          <Route
+            path="/student/profile"
+            element={
+              <RequireStudentAuth>
+                <StudentProfilePage />
+              </RequireStudentAuth>
+            }
+          />
 
           {/* Protected Admin Console */}
           <Route
@@ -227,6 +237,7 @@ export default function App() {
 
           <Route path="*" element={<HomeRedirect />} />
         </Routes>
+        <ToastViewport />
       </BrowserRouter>
     </LabProvider>
   );

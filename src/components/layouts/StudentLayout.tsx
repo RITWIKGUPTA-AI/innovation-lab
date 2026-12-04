@@ -7,6 +7,7 @@ import {
   Crosshair,
   LogOut,
   ArrowLeft,
+  User,
 } from 'lucide-react';
 import { useLab } from '../../context/LabContext';
 import { BrandMark } from '../common/BrandMark';
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { label: 'Book Seat', path: '/student/book', icon: PlusCircle },
   { label: 'My Bookings', path: '/student/bookings', icon: CalendarDays },
   { label: 'GPS Check-in', path: '/student/check-in', icon: Crosshair },
+  { label: 'Profile', path: '/student/profile', icon: User },
 ];
 
 export const StudentLayout: React.FC<StudentLayoutProps> = ({
@@ -80,8 +82,11 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
           </div>
 
           <div className="pt-5 mt-6 border-t border-slate-100 space-y-3">
-            <div className="flex items-center gap-3 px-2 py-1">
-              <div className="w-9 h-9 rounded-lg bg-[#091426] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <Link
+              to="/student/profile"
+              className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors"
+            >
+              <div className="w-9 h-9 rounded-lg bg-[#091426] text-teal-300 text-xs font-bold flex items-center justify-center shrink-0">
                 {currentStudent.initials}
               </div>
               <div className="min-w-0">
@@ -92,7 +97,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                   {currentStudent.rollNumber}
                 </p>
               </div>
-            </div>
+            </Link>
 
             <button
               type="button"
@@ -185,7 +190,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
       {/* Compact Mobile Bottom Navigation Bar */}
       {!hideBottomNav && (
         <nav className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200">
-          <div className="max-w-md mx-auto grid grid-cols-4 h-14">
+          <div className="max-w-md mx-auto grid grid-cols-5 h-14">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active =

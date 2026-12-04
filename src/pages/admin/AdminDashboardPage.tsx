@@ -11,11 +11,14 @@ import {
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
+import { getTodayDisplayDate, getTodayIsoDate } from '../../utils/dates';
 
 export const AdminDashboardPage: React.FC = () => {
   const { bookings, sections, manualRequests, notices, students } = useLab();
+  const todayIso = getTodayIsoDate();
+  const todayDisplay = getTodayDisplayDate();
 
-  const todaysBookings = bookings.filter((b) => b.date === '2026-12-02');
+  const todaysBookings = bookings.filter((b) => b.date === todayIso);
   const checkedInCount = bookings.filter((b) => b.status === 'Checked-in').length;
   const pendingManual = manualRequests.filter((r) => r.status === 'Pending').length;
   const totalSeats = sections.reduce((sum, s) => sum + s.totalSeats, 0);
@@ -24,7 +27,7 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <AdminLayout
       title="Admin Overview"
-      subtitle="Live seat occupancy, check-ins, and lab operations for 02 Dec 2026"
+      subtitle={`Live seat occupancy, check-ins, and lab operations for ${todayDisplay}`}
       actions={
         <Link
           to="/admin/bookings"

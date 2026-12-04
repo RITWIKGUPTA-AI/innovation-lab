@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
   CheckCircle2,
   FileText,
@@ -8,51 +9,11 @@ import {
   CalendarPlus,
   Copy,
   Check,
+  Download,
 } from 'lucide-react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
-
-function buildPassMatrix(seed: string, size = 15): boolean[][] {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  const nextBit = () => {
-    hash ^= hash << 13;
-    hash ^= hash >>> 17;
-    hash ^= hash << 5;
-    return (hash >>> 0) % 2 === 0;
-  };
-
-  const grid: boolean[][] = Array.from({ length: size }, () =>
-    Array.from({ length: size }, () => false)
-  );
-
-  const stampFinder = (r0: number, c0: number) => {
-    for (let r = 0; r < 5; r += 1) {
-      for (let c = 0; c < 5; c += 1) {
-        const border = r === 0 || r === 4 || c === 0 || c === 4;
-        const center = r === 2 && c === 2;
-        grid[r0 + r][c0 + c] = border || center;
-      }
-    }
-  };
-
-  for (let r = 0; r < size; r += 1) {
-    for (let c = 0; c < size; c += 1) {
-      grid[r][c] = nextBit();
-    }
-  }
-
-  stampFinder(0, 0);
-  stampFinder(0, size - 5);
-  stampFinder(size - 5, 0);
-
-  return grid;
-}
 
 function escapeIcsText(value: string): string {
   return value
@@ -65,22 +26,53 @@ function escapeIcsText(value: string): string {
 export const BookingConfirmationPage: React.FC = () => {
   const { bookingId } = useParams();
   const navigate = useNavigate();
-  const { bookings, timeSlots, settings, lastCreatedBookingId } = useLab();
+  const { bookings, timeSlots, settings, lastCreatedBookingId, showToast } = useLab();
   const [copied, setCopied] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   const targetId = bookingId || lastCreatedBookingId;
   const booking = bookings.find((b) => b.id === targetId) || bookings[0];
 
-  const matrix = useMemo(() => buildPassMatrix(booking.refCode), [booking.refCode]);
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(booking.refCode, {
+      width: 240,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#091426',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [booking.refCode]);
 
   const handleCopyRef = async () => {
     try {
       await navigator.clipboard.writeText(booking.refCode);
       setCopied(true);
+      showToast('Reference copied', 'info', booking.refCode);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
     }
+  };
+
+  const handleDownloadQr = () => {
+    if (!qrDataUrl) return;
+    const link = document.createElement('a');
+    link.href = qrDataUrl;
+    link.download = `${booking.refCode}-qr-pass.png`;
+    link.click();
+    showToast('QR pass downloaded', 'success', `${booking.refCode}-qr-pass.png`);
   };
 
   const handleDownloadSlip = () => {
@@ -114,6 +106,7 @@ export const BookingConfirmationPage: React.FC = () => {
     link.download = `${booking.refCode}-confirmation.txt`;
     link.click();
     URL.revokeObjectURL(url);
+    showToast('Slip downloaded', 'success', `${booking.refCode}-confirmation.txt`);
   };
 
   const handleDownloadCalendar = () => {
@@ -155,6 +148,7 @@ export const BookingConfirmationPage: React.FC = () => {
     link.download = `${booking.refCode}-session.ics`;
     link.click();
     URL.revokeObjectURL(url);
+    showToast('Calendar invite exported', 'success', `${booking.refCode}-session.ics`);
   };
 
   return (
@@ -185,7 +179,7 @@ export const BookingConfirmationPage: React.FC = () => {
           </div>
 
           <div className="py-5 border-b border-slate-100 flex items-center justify-between gap-4">
-            <div className="min-w-0 space-y-2">
+            <div className="min-w-0 space-y-2.5">
               <div>
                 <p className="text-xs font-medium text-slate-500">Booking Reference</p>
                 <div className="flex items-center gap-2 mt-0.5">
@@ -220,34 +214,28 @@ export const BookingConfirmationPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Entry Desk Pass Matrix */}
+            {/* Scannable Standard QR Pass */}
             <div className="shrink-0 text-center">
-              <div className="p-2 rounded-lg border border-slate-200 bg-white inline-block">
-                <svg
-                  viewBox={`0 0 ${matrix.length} ${matrix.length}`}
-                  className="w-20 h-20 text-[#091426]"
-                  role="img"
-                  aria-label={`Pass code for ${booking.refCode}`}
-                >
-                  {matrix.map((row, r) =>
-                    row.map((on, c) =>
-                      on ? (
-                        <rect
-                          key={`${r}-${c}`}
-                          x={c}
-                          y={r}
-                          width={1}
-                          height={1}
-                          fill="currentColor"
-                        />
-                      ) : null
-                    )
-                  )}
-                </svg>
+              <div className="p-1.5 rounded-lg border border-slate-200 bg-white inline-block">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt={`Scannable QR pass for ${booking.refCode}`}
+                    className="w-24 h-24 block"
+                  />
+                ) : (
+                  <div className="w-24 h-24 bg-slate-100 animate-pulse rounded" />
+                )}
               </div>
-              <p className="text-[10px] font-mono text-slate-400 mt-1 uppercase tracking-wider">
-                Desk Pass
-              </p>
+              <button
+                type="button"
+                onClick={handleDownloadQr}
+                disabled={!qrDataUrl}
+                className="no-print mt-1 inline-flex items-center justify-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-teal-700 transition-colors"
+              >
+                <Download className="w-2.5 h-2.5" />
+                <span>Save QR</span>
+              </button>
             </div>
           </div>
 

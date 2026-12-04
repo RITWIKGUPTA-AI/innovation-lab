@@ -3,17 +3,13 @@ import { Calendar, Clock, Check, UserX, Search, X, RotateCcw } from 'lucide-reac
 import { InChargeLayout } from '../../components/layouts/InChargeLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
-
-const QUICK_DATES = [
-  { value: '2026-12-02', label: '02 Dec' },
-  { value: '2026-12-03', label: '03 Dec' },
-  { value: '2026-12-04', label: '04 Dec' },
-];
+import { getTodayIsoDate, getUpcomingDateOptions } from '../../utils/dates';
 
 export const DailySchedulePage: React.FC = () => {
   const { bookings, sections, timeSlots, updateBookingStatus } = useLab();
 
-  const [selectedDate, setSelectedDate] = useState('2026-12-02');
+  const quickDates = useMemo(() => getUpcomingDateOptions(3, 0), []);
+  const [selectedDate, setSelectedDate] = useState(() => getTodayIsoDate());
   const [sectionFilter, setSectionFilter] = useState('all');
   const [query, setQuery] = useState('');
 
@@ -53,7 +49,7 @@ export const DailySchedulePage: React.FC = () => {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <div className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
-            {QUICK_DATES.map((d) => (
+            {quickDates.map((d) => (
               <button
                 key={d.value}
                 type="button"
@@ -64,7 +60,7 @@ export const DailySchedulePage: React.FC = () => {
                     : 'text-slate-600 hover:text-[#091426] hover:bg-slate-50'
                 }`}
               >
-                {d.label}
+                {d.shortTag}
               </button>
             ))}
           </div>
