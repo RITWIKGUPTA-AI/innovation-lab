@@ -1,0 +1,557 @@
+import React, { createContext, useContext, useState } from 'react';
+import {
+  INITIAL_BOOKINGS,
+  INITIAL_MANUAL_REQUESTS,
+  INITIAL_NOTICES,
+  INITIAL_SECTIONS,
+  INITIAL_SETTINGS,
+  INITIAL_STUDENTS,
+  INITIAL_TIME_SLOTS,
+} from '../data/mockData';
+import {
+  Booking,
+  BookingStatus,
+  CheckInMethod,
+  LabNotice,
+  LabSection,
+  LabSettings,
+  ManualCheckInRequest,
+  SectionStatus,
+  Student,
+  TimeSlot,
+} from '../types/lab';
+
+interface LabContextValue {
+  students: Student[];
+  currentStudent: Student;
+  isStudentAuthenticated: boolean;
+  isAdminAuthenticated: boolean;
+  sections: LabSection[];
+  timeSlots: TimeSlot[];
+  bookings: Booking[];
+  notices: LabNotice[];
+  manualRequests: ManualCheckInRequest[];
+  settings: LabSettings;
+  lastCreatedBookingId: string | null;
+
+  registerStudent: (payload: {
+    rollNumber: string;
+    fullName: string;
+    pin?: string;
+    department?: string;
+    year?: string;
+  }) => { ok: boolean; error?: string; student?: Student };
+  loginStudent: (rollNumber: string, pin?: string) => { ok: boolean; error?: string };
+  logoutStudent: () => void;
+  loginAdmin: (staffId: string, password: string) => { ok: boolean; error?: string };
+  logoutAdmin: () => void;
+
+  createBooking: (payload: {
+    date: string;
+    sectionId: string;
+    slotId: string;
+    reason: string;
+  }) => Booking;
+  cancelBooking: (bookingId: string) => void;
+  rescheduleBooking: (bookingId: string, newDate: string, newSlotId: string) => void;
+  updateBookingStatus: (
+    bookingId: string,
+    status: BookingStatus,
+    method?: CheckInMethod,
+    distanceMeters?: number
+  ) => void;
+  requestManualCheckIn: (bookingId: string, reason: string, distanceMeters?: number) => void;
+
+  // Admin actions
+  addStudent: (student: Omit<Student, 'id' | 'initials' | 'registeredAt' | 'totalBookings' | 'noShows'>) => void;
+  toggleStudentRestriction: (studentId: string) => void;
+  resetStudentPin: (studentId: string) => void;
+
+  updateSection: (sectionId: string, patch: Partial<LabSection>) => void;
+  addSection: (section: Omit<LabSection, 'id'>) => void;
+  setSectionStatus: (sectionId: string, status: SectionStatus) => void;
+
+  toggleSlotEnabled: (slotId: string) => void;
+  updateTimeSlot: (slotId: string, patch: Partial<TimeSlot>) => void;
+  addTimeSlot: (slot: Omit<TimeSlot, 'id'>) => void;
+
+  updateSettings: (patch: Partial<LabSettings>) => void;
+  addNotice: (notice: Omit<LabNotice, 'id' | 'createdAt'>) => void;
+  toggleNoticeActive: (noticeId: string) => void;
+  deleteNotice: (noticeId: string) => void;
+
+  // Lab In-Charge actions
+  handleManualRequest: (requestId: string, decision: 'Approved' | 'Declined') => void;
+  createManualWalkInCheckIn: (bookingRefOrRoll: string, reason: string) => {
+    ok: boolean;
+    message: string;
+  };
+}
+
+const LabContext = createContext<LabContextValue | undefined>(undefined);
+
+function formatDisplayDate(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  const year = Number(parts[0]);
+  const monthIdx = Number(parts[1]) - 1;
+  const day = parts[2];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${day} ${months[monthIdx] || 'Dec'} ${year}`;
+}
+
+function getInitials(name: string): string {
+  const tokens = name.trim().split(/\s+/);
+  if (tokens.length === 0) return 'ST';
+  if (tokens.length === 1) return tokens[0].slice(0, 2).toUpperCase();
+  return (tokens[0][0] + tokens[tokens.length - 1][0]).toUpperCase();
+}
+
+export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [students, setStudents] = useState<Student[]>(INITIAL_STUDENTS);
+  const [currentStudentId, setCurrentStudentId] = useState<string>(INITIAL_STUDENTS[0].id);
+  const [isStudentAuthenticated, setIsStudentAuthenticated] = useState<boolean>(true);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(true);
+  const [sections, setSections] = useState<LabSection[]>(INITIAL_SECTIONS);
+  const [timeSlots, setTimeSlots] = useState<TimeSlot[]>(INITIAL_TIME_SLOTS);
+  const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
+  const [notices, setNotices] = useState<LabNotice[]>(INITIAL_NOTICES);
+  const [manualRequests, setManualRequests] = useState<ManualCheckInRequest[]>(INITIAL_MANUAL_REQUESTS);
+  const [settings, setSettings] = useState<LabSettings>(INITIAL_SETTINGS);
+  const [lastCreatedBookingId, setLastCreatedBookingId] = useState<string | null>(INITIAL_BOOKINGS[0].id);
+
+  const currentStudent =
+    students.find((s) => s.id === currentStudentId) || students[0];
+
+  const registerStudent: LabContextValue['registerStudent'] = ({
+    rollNumber,
+    fullName,
+    pin,
+    department = 'Computer Science',
+    year = '3rd Year',
+  }) => {
+    const normalizedRoll = rollNumber.trim().toUpperCase();
+    if (!normalizedRoll || !fullName.trim()) {
+      return { ok: false, error: 'Roll Number and Full Name are required.' };
+    }
+    const existing = students.find((s) => s.rollNumber.toUpperCase() === normalizedRoll);
+    if (existing) {
+      return {
+        ok: false,
+        error: `Roll Number ${normalizedRoll} is already registered. Please sign in instead.`,
+      };
+    }
+    const newStudent: Student = {
+      id: `stu-${Date.now()}`,
+      rollNumber: normalizedRoll,
+      fullName: fullName.trim(),
+      initials: getInitials(fullName),
+      department,
+      year,
+      email: `${normalizedRoll.toLowerCase()}@college.edu`,
+      pin: pin?.trim() ? pin.trim() : undefined,
+      status: 'Active',
+      registeredAt: '02 Dec 2026',
+      totalBookings: 0,
+      noShows: 0,
+    };
+    setStudents((prev) => [newStudent, ...prev]);
+    setCurrentStudentId(newStudent.id);
+    setIsStudentAuthenticated(true);
+    return { ok: true, student: newStudent };
+  };
+
+  const loginStudent: LabContextValue['loginStudent'] = (rollNumber, pin) => {
+    const normalizedRoll = rollNumber.trim().toUpperCase();
+    const found = students.find((s) => s.rollNumber.toUpperCase() === normalizedRoll);
+    if (!found) {
+      return {
+        ok: false,
+        error: `No student record found for Roll Number "${normalizedRoll}". Register once to continue.`,
+      };
+    }
+    if (found.status === 'Restricted') {
+      return {
+        ok: false,
+        error: 'Account restricted due to repeated no-shows. Contact the Lab Admin.',
+      };
+    }
+    if (found.pin && pin && found.pin !== pin.trim()) {
+      return {
+        ok: false,
+        error: 'Incorrect 4-digit PIN. Please check and try again.',
+      };
+    }
+    setCurrentStudentId(found.id);
+    setIsStudentAuthenticated(true);
+    return { ok: true };
+  };
+
+  const logoutStudent = () => {
+    setIsStudentAuthenticated(false);
+  };
+
+  const loginAdmin: LabContextValue['loginAdmin'] = (staffId, password) => {
+    if (!staffId.trim() || !password.trim()) {
+      return { ok: false, error: 'Enter both Staff ID and Password.' };
+    }
+    setIsAdminAuthenticated(true);
+    return { ok: true };
+  };
+
+  const logoutAdmin = () => {
+    setIsAdminAuthenticated(false);
+  };
+
+  const createBooking: LabContextValue['createBooking'] = ({
+    date,
+    sectionId,
+    slotId,
+    reason,
+  }) => {
+    const section = sections.find((s) => s.id === sectionId) || sections[0];
+    const slot = timeSlots.find((t) => t.id === slotId) || timeSlots[0];
+    const randomNum = Math.floor(4840 + Math.random() * 900);
+    const seatNum = `${section.seatPrefix}-${String(Math.floor(1 + Math.random() * section.totalSeats)).padStart(2, '0')}`;
+
+    const newBooking: Booking = {
+      id: `bk-${Date.now()}`,
+      refCode: `IL-2026-${randomNum}`,
+      studentRoll: currentStudent.rollNumber,
+      studentName: currentStudent.fullName,
+      sectionId: section.id,
+      sectionName: section.name,
+      seatNumber: seatNum,
+      date,
+      displayDate: formatDisplayDate(date),
+      slotId: slot.id,
+      slotLabel: slot.label,
+      reason,
+      status: 'Booked',
+      checkInMethod: null,
+      createdAt: 'Just now',
+    };
+
+    setBookings((prev) => [newBooking, ...prev]);
+    setLastCreatedBookingId(newBooking.id);
+
+    setTimeSlots((prev) =>
+      prev.map((t) =>
+        t.id === slot.id
+          ? {
+              ...t,
+              seatsLeftBySection: {
+                ...t.seatsLeftBySection,
+                [section.id]: Math.max(0, (t.seatsLeftBySection[section.id] ?? 5) - 1),
+              },
+            }
+          : t
+      )
+    );
+
+    setSections((prev) =>
+      prev.map((sec) =>
+        sec.id === section.id
+          ? { ...sec, freeSeats: Math.max(0, sec.freeSeats - 1) }
+          : sec
+      )
+    );
+
+    setStudents((prev) =>
+      prev.map((stu) =>
+        stu.id === currentStudent.id
+          ? { ...stu, totalBookings: stu.totalBookings + 1 }
+          : stu
+      )
+    );
+
+    return newBooking;
+  };
+
+  const cancelBooking = (bookingId: string) => {
+    const target = bookings.find((b) => b.id === bookingId);
+    setBookings((prev) =>
+      prev.map((b) => (b.id === bookingId ? { ...b, status: 'Cancelled' } : b))
+    );
+    if (target && target.status === 'Booked') {
+      setSections((prev) =>
+        prev.map((sec) =>
+          sec.id === target.sectionId
+            ? { ...sec, freeSeats: Math.min(sec.totalSeats, sec.freeSeats + 1) }
+            : sec
+        )
+      );
+    }
+  };
+
+  const rescheduleBooking = (bookingId: string, newDate: string, newSlotId: string) => {
+    const slot = timeSlots.find((s) => s.id === newSlotId);
+    if (!slot) return;
+    setBookings((prev) =>
+      prev.map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              date: newDate,
+              displayDate: formatDisplayDate(newDate),
+              slotId: slot.id,
+              slotLabel: slot.label,
+              status: 'Booked',
+            }
+          : b
+      )
+    );
+  };
+
+  const updateBookingStatus: LabContextValue['updateBookingStatus'] = (
+    bookingId,
+    status,
+    method = null,
+    distanceMeters
+  ) => {
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setBookings((prev) =>
+      prev.map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              status,
+              checkInMethod: method ?? b.checkInMethod,
+              checkedInAt: status === 'Checked-in' ? `02 Dec 2026, ${nowTime}` : b.checkedInAt,
+              distanceMeters: distanceMeters ?? b.distanceMeters,
+            }
+          : b
+      )
+    );
+  };
+
+  const requestManualCheckIn: LabContextValue['requestManualCheckIn'] = (
+    bookingId,
+    reason,
+    distanceMeters
+  ) => {
+    const booking = bookings.find((b) => b.id === bookingId);
+    if (!booking) return;
+
+    setBookings((prev) =>
+      prev.map((b) =>
+        b.id === bookingId ? { ...b, status: 'Manual Pending', notes: reason } : b
+      )
+    );
+
+    const newReq: ManualCheckInRequest = {
+      id: `req-${Date.now()}`,
+      bookingRef: booking.refCode,
+      studentRoll: booking.studentRoll,
+      studentName: booking.studentName,
+      sectionName: booking.sectionName,
+      seatNumber: booking.seatNumber,
+      slotLabel: booking.slotLabel,
+      reason,
+      requestedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      gpsDistanceMeters: distanceMeters,
+      status: 'Pending',
+    };
+    setManualRequests((prev) => [newReq, ...prev]);
+  };
+
+  const addStudent: LabContextValue['addStudent'] = (student) => {
+    const newStu: Student = {
+      ...student,
+      id: `stu-${Date.now()}`,
+      initials: getInitials(student.fullName),
+      registeredAt: '02 Dec 2026',
+      totalBookings: 0,
+      noShows: 0,
+    };
+    setStudents((prev) => [newStu, ...prev]);
+  };
+
+  const toggleStudentRestriction = (studentId: string) => {
+    setStudents((prev) =>
+      prev.map((s) =>
+        s.id === studentId
+          ? { ...s, status: s.status === 'Active' ? 'Restricted' : 'Active' }
+          : s
+      )
+    );
+  };
+
+  const resetStudentPin = (studentId: string) => {
+    setStudents((prev) =>
+      prev.map((s) => (s.id === studentId ? { ...s, pin: '0000' } : s))
+    );
+  };
+
+  const updateSection = (sectionId: string, patch: Partial<LabSection>) => {
+    setSections((prev) =>
+      prev.map((sec) => (sec.id === sectionId ? { ...sec, ...patch } : sec))
+    );
+  };
+
+  const addSection = (section: Omit<LabSection, 'id'>) => {
+    const newSec: LabSection = {
+      ...section,
+      id: section.shortName.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now().toString().slice(-3),
+    };
+    setSections((prev) => [...prev, newSec]);
+  };
+
+  const setSectionStatus = (sectionId: string, status: SectionStatus) => {
+    setSections((prev) =>
+      prev.map((sec) => (sec.id === sectionId ? { ...sec, status } : sec))
+    );
+  };
+
+  const toggleSlotEnabled = (slotId: string) => {
+    setTimeSlots((prev) =>
+      prev.map((s) => (s.id === slotId ? { ...s, enabled: !s.enabled } : s))
+    );
+  };
+
+  const updateTimeSlot = (slotId: string, patch: Partial<TimeSlot>) => {
+    setTimeSlots((prev) =>
+      prev.map((s) => (s.id === slotId ? { ...s, ...patch } : s))
+    );
+  };
+
+  const addTimeSlot = (slot: Omit<TimeSlot, 'id'>) => {
+    setTimeSlots((prev) => [...prev, { ...slot, id: `slot-${Date.now()}` }]);
+  };
+
+  const updateSettings = (patch: Partial<LabSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const addNotice = (notice: Omit<LabNotice, 'id' | 'createdAt'>) => {
+    setNotices((prev) => [
+      { ...notice, id: `notice-${Date.now()}`, createdAt: '02 Dec 2026' },
+      ...prev,
+    ]);
+  };
+
+  const toggleNoticeActive = (noticeId: string) => {
+    setNotices((prev) =>
+      prev.map((n) => (n.id === noticeId ? { ...n, active: !n.active } : n))
+    );
+  };
+
+  const deleteNotice = (noticeId: string) => {
+    setNotices((prev) => prev.filter((n) => n.id !== noticeId));
+  };
+
+  const handleManualRequest = (requestId: string, decision: 'Approved' | 'Declined') => {
+    const req = manualRequests.find((r) => r.id === requestId);
+    setManualRequests((prev) =>
+      prev.map((r) =>
+        r.id === requestId
+          ? { ...r, status: decision, handledBy: 'M. Venkatesh (Lab In-Charge)' }
+          : r
+      )
+    );
+    if (req) {
+      const targetBooking = bookings.find((b) => b.refCode === req.bookingRef);
+      if (targetBooking) {
+        updateBookingStatus(
+          targetBooking.id,
+          decision === 'Approved' ? 'Checked-in' : 'Booked',
+          decision === 'Approved' ? 'Manual' : null
+        );
+      }
+    }
+  };
+
+  const createManualWalkInCheckIn: LabContextValue['createManualWalkInCheckIn'] = (
+    bookingRefOrRoll,
+    reason
+  ) => {
+    const q = bookingRefOrRoll.trim().toUpperCase();
+    const target = bookings.find(
+      (b) =>
+        (b.refCode.toUpperCase() === q || b.studentRoll.toUpperCase() === q) &&
+        (b.status === 'Booked' || b.status === 'Manual Pending')
+    );
+
+    if (!target) {
+      return {
+        ok: false,
+        message: `No active pending booking found for "${q}". Check Reference ID or Roll Number.`,
+      };
+    }
+
+    updateBookingStatus(target.id, 'Checked-in', 'Manual');
+
+    const logEntry: ManualCheckInRequest = {
+      id: `req-${Date.now()}`,
+      bookingRef: target.refCode,
+      studentRoll: target.studentRoll,
+      studentName: target.studentName,
+      sectionName: target.sectionName,
+      seatNumber: target.seatNumber,
+      slotLabel: target.slotLabel,
+      reason: reason || 'Lab In-Charge Manual Desk Check-in',
+      requestedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      status: 'Approved',
+      handledBy: 'M. Venkatesh (Lab In-Charge)',
+    };
+    setManualRequests((prev) => [logEntry, ...prev]);
+
+    return {
+      ok: true,
+      message: `${target.studentName} (${target.studentRoll}) checked into ${target.sectionName} · Seat ${target.seatNumber}.`,
+    };
+  };
+
+  return (
+    <LabContext.Provider
+      value={{
+        students,
+        currentStudent,
+        isStudentAuthenticated,
+        isAdminAuthenticated,
+        sections,
+        timeSlots,
+        bookings,
+        notices,
+        manualRequests,
+        settings,
+        lastCreatedBookingId,
+        registerStudent,
+        loginStudent,
+        logoutStudent,
+        loginAdmin,
+        logoutAdmin,
+        createBooking,
+        cancelBooking,
+        rescheduleBooking,
+        updateBookingStatus,
+        requestManualCheckIn,
+        addStudent,
+        toggleStudentRestriction,
+        resetStudentPin,
+        updateSection,
+        addSection,
+        setSectionStatus,
+        toggleSlotEnabled,
+        updateTimeSlot,
+        addTimeSlot,
+        updateSettings,
+        addNotice,
+        toggleNoticeActive,
+        deleteNotice,
+        handleManualRequest,
+        createManualWalkInCheckIn,
+      }}
+    >
+      {children}
+    </LabContext.Provider>
+  );
+};
+
+export function useLab() {
+  const ctx = useContext(LabContext);
+  if (!ctx) {
+    throw new Error('useLab must be used within a LabProvider');
+  }
+  return ctx;
+}

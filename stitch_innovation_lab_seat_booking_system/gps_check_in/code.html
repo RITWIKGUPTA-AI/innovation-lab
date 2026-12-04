@@ -1,0 +1,371 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GPS Check-in — InnoLab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#D97707',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'info-container': '#DBEAFE',
+        'on-info-container': '#1E3A8A',
+        'light-primary': '#091426',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1E293B',
+        'light-on-primary-container': '#E2E8F0',
+        'light-secondary': '#904D00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4D2600',
+        'light-tertiary': '#1E1200',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFEEDA',
+        'light-on-tertiary-container': '#3E2E13',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF8FA',
+        'light-on-background': '#1B1B1D',
+        'light-surface': '#FBF8FA',
+        'light-surface-dim': '#DCD9DB',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F4',
+        'light-surface-container': '#F0EDEF',
+        'light-surface-container-high': '#EAE7E9',
+        'light-surface-container-highest': '#E4E2E3',
+        'light-on-surface': '#1B1B1D',
+        'light-surface-variant': '#E1E2E9',
+        'light-on-surface-variant': '#45474C',
+        'light-outline': '#75777D',
+        'light-outline-variant': '#C5C6CD',
+        'light-inverse-surface': '#303032',
+        'light-inverse-on-surface': '#F3F0F2',
+        'light-inverse-primary': '#BCC7DE',
+        'dark-primary': '#BCC7DE',
+        'dark-on-primary': '#263143',
+        'dark-primary-container': '#1E293B',
+        'dark-on-primary-container': '#D8E3FB',
+        'dark-secondary': '#FFB77D',
+        'dark-on-secondary': '#4D2600',
+        'dark-secondary-container': '#6E3900',
+        'dark-on-secondary-container': '#FFDCC3',
+        'dark-tertiary': '#DDC39D',
+        'dark-on-tertiary': '#3E2E13',
+        'dark-tertiary-container': '#564427',
+        'dark-on-tertiary-container': '#FADFB8',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131315',
+        'dark-on-background': '#E4E2E3',
+        'dark-surface': '#131315',
+        'dark-surface-dim': '#131315',
+        'dark-surface-bright': '#39393A',
+        'dark-surface-container-lowest': '#0E0E0F',
+        'dark-surface-container-low': '#1B1B1D',
+        'dark-surface-container': '#1F1F21',
+        'dark-surface-container-high': '#2A2A2B',
+        'dark-surface-container-highest': '#353536',
+        'dark-on-surface': '#E4E2E3',
+        'dark-surface-variant': '#45474C',
+        'dark-on-surface-variant': '#C5C6CD',
+        'dark-outline': '#8F9097',
+        'dark-outline-variant': '#45474C',
+        'dark-inverse-surface': '#E4E2E3',
+        'dark-inverse-on-surface': '#303032',
+        'dark-inverse-primary': '#545F73',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"DM Sans"', 'sans-serif'],
+        'headline': ['"DM Sans"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col max-w-md mx-auto pb-8" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Contextual Task Flow Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center gap-gutter-md">
+      <a href="../student-home/StudentHome.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to Student Home" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low">
+        <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+      </a>
+      <div>
+        <h1 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">GPS Check-in</h1>
+        <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Verify you are inside the Innovation Lab</p>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg">
+      <!-- Active Booking Summary -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div>
+            <h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Robotics Bay</h2>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Ref: IL-2026-4819</p>
+          </div>
+          <span id="checkin-badge" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-info-container text-on-info-container">
+            <span class="w-1.5 h-1.5 rounded-full bg-info" aria-hidden="true"></span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Booked</span>
+          </span>
+        </div>
+        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">02 Dec 2026 · 02:00 PM – 04:00 PM · Seat R-08</p>
+      </article>
+
+      <!-- Location Verification & 50m Radius Interface -->
+      <section id="gps-panel" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md">
+        <div id="gps-ring" class="w-24 h-24 rounded-full border-2 border-dashed border-light-primary bg-light-surface-container-low flex items-center justify-center relative">
+          <div class="w-12 h-12 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+            <span id="gps-icon" class="material-symbols-outlined text-[26px]" aria-hidden="true">my_location</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 id="gps-title" class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">50-Metre Lab Radius</h2>
+          <p id="gps-desc" class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">
+            Allow location access to confirm you are within 50 metres of the Innovation Lab entrance.
+          </p>
+        </div>
+
+        <div id="gps-meta" class="w-full rounded bg-light-surface-container-low px-gutter-md py-gutter-sm flex items-center justify-between">
+          <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Required Range</span>
+          <span class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">≤ 50 m</span>
+        </div>
+
+        <button id="checkin-action-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container rounded px-gutter-lg py-gutter-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+          <span id="checkin-btn-label" class="font-label text-label-lg" data-design-text-token="label-lg">Verify Location &amp; Check In</span>
+        </button>
+
+        <button id="checkout-btn" type="button" class="hidden w-full inline-flex items-center justify-center gap-gutter-sm bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container rounded px-gutter-lg py-gutter-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Check Out Early</span>
+        </button>
+      </section>
+
+      <!-- Privacy Explanation -->
+      <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
+        <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0 mt-0.5" aria-hidden="true">shield_lock</span>
+        <p class="font-body text-body-sm text-light-on-surface-variant text-pretty" data-design-text-token="body-sm">
+          <strong>Privacy:</strong> Your GPS coordinates are only collected at the moment you tap Check In and are never tracked in the background.
+        </p>
+      </div>
+
+      <!-- Interactive State Previewer for QA -->
+      <section class="pt-gutter-sm border-t border-light-outline-variant flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase" data-design-text-token="label-sm">Preview Check-in States</span>
+        <div class="flex flex-wrap gap-gutter-xs">
+          <button type="button" data-state="ready" class="state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Ready</button>
+          <button type="button" data-state="success" class="state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">Success</button>
+          <button type="button" data-state="too-far" class="state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">Too Far</button>
+          <button type="button" data-state="denied" class="state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">Denied</button>
+          <button type="button" data-state="unavailable" class="state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">Unavailable</button>
+          <button type="button" data-state="manual" class="state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">Manual Pending</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const states = {
+      ready: {
+        badgeClass: 'bg-info-container text-on-info-container',
+        badgeDot: 'bg-info',
+        badgeText: 'Booked',
+        ringClass: 'border-dashed border-light-primary bg-light-surface-container-low',
+        iconBg: 'bg-light-primary text-light-on-primary',
+        icon: 'my_location',
+        title: '50-Metre Lab Radius',
+        desc: 'Allow location access to confirm you are within 50 metres of the Innovation Lab entrance.',
+        metaLeft: 'Required Range',
+        metaRight: '≤ 50 m',
+        btnText: 'Verify Location & Check In',
+        showBtn: true,
+        showCheckout: false
+      },
+      success: {
+        badgeClass: 'bg-success-container text-on-success-container',
+        badgeDot: 'bg-success',
+        badgeText: 'Checked-in',
+        ringClass: 'border-solid border-success bg-success-container',
+        iconBg: 'bg-success text-on-success',
+        icon: 'check_circle',
+        title: 'Checked In at 02:04 PM',
+        desc: 'Location verified (18 m from Robotics Bay). Enjoy your lab session!',
+        metaLeft: 'Check-in Time',
+        metaRight: '02:04 PM · Verified',
+        btnText: '',
+        showBtn: false,
+        showCheckout: true
+      },
+      'too-far': {
+        badgeClass: 'bg-light-error-container text-light-on-error-container',
+        badgeDot: 'bg-light-error',
+        badgeText: 'Out of Range',
+        ringClass: 'border-solid border-light-error bg-light-error-container',
+        iconBg: 'bg-light-error text-light-on-error',
+        icon: 'wrong_location',
+        title: 'Too Far from Lab (142 m)',
+        desc: 'Move closer to the Innovation Lab entrance (within 50 m) and try again, or ask the Lab In-charge.',
+        metaLeft: 'Detected Distance',
+        metaRight: '142 m (Max 50 m)',
+        btnText: 'Retry Location Check',
+        showBtn: true,
+        showCheckout: false
+      },
+      denied: {
+        badgeClass: 'bg-light-error-container text-light-on-error-container',
+        badgeDot: 'bg-light-error',
+        badgeText: 'Permission Denied',
+        ringClass: 'border-solid border-light-error bg-light-error-container',
+        iconBg: 'bg-light-error text-light-on-error',
+        icon: 'location_off',
+        title: 'Location Access Denied',
+        desc: 'Enable location permission in your browser settings to check in, or request manual verification.',
+        metaLeft: 'GPS Status',
+        metaRight: 'Blocked by browser',
+        btnText: 'Request Manual Check-in',
+        showBtn: true,
+        showCheckout: false
+      },
+      unavailable: {
+        badgeClass: 'bg-warning-container text-on-warning-container',
+        badgeDot: 'bg-warning',
+        badgeText: 'GPS Weak',
+        ringClass: 'border-dashed border-warning bg-warning-container',
+        iconBg: 'bg-warning text-on-warning',
+        icon: 'signal_wifi_off',
+        title: 'Location Unavailable',
+        desc: 'Could not lock onto your GPS signal indoors. Step near a window or ask the Lab In-charge.',
+        metaLeft: 'GPS Status',
+        metaRight: 'Signal timeout',
+        btnText: 'Retry GPS Lock',
+        showBtn: true,
+        showCheckout: false
+      },
+      manual: {
+        badgeClass: 'bg-warning-container text-on-warning-container',
+        badgeDot: 'bg-warning',
+        badgeText: 'Approval Pending',
+        ringClass: 'border-dashed border-warning bg-warning-container',
+        iconBg: 'bg-warning text-on-warning',
+        icon: 'hourglass_top',
+        title: 'Manual Approval Pending',
+        desc: 'Your check-in request has been sent to the Lab In-charge. Show Ref IL-2026-4819 at the desk.',
+        metaLeft: 'Verification',
+        metaRight: 'Waiting for staff',
+        btnText: 'Refresh Status',
+        showBtn: true,
+        showCheckout: false
+      }
+    };
+
+    function applyState(key) {
+      const s = states[key];
+      const badge = document.getElementById('checkin-badge');
+      badge.className = `inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full ${s.badgeClass}`;
+      badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${s.badgeDot}" aria-hidden="true"></span><span class="font-label text-label-sm">${s.badgeText}</span>`;
+
+      document.getElementById('gps-ring').className = `w-24 h-24 rounded-full border-2 ${s.ringClass} flex items-center justify-center relative`;
+      const iconBox = document.getElementById('gps-icon').parentElement;
+      iconBox.className = `w-12 h-12 rounded-full ${s.iconBg} flex items-center justify-center`;
+      document.getElementById('gps-icon').textContent = s.icon;
+      document.getElementById('gps-title').textContent = s.title;
+      document.getElementById('gps-desc').textContent = s.desc;
+      document.getElementById('gps-meta').innerHTML = `
+        <span class="font-body text-body-sm text-light-on-surface-variant">${s.metaLeft}</span>
+        <span class="font-mono text-mono-sm text-light-on-surface tabular-nums">${s.metaRight}</span>
+      `;
+      const actionBtn = document.getElementById('checkin-action-btn');
+      actionBtn.classList.toggle('hidden', !s.showBtn);
+      document.getElementById('checkin-btn-label').textContent = s.btnText;
+      document.getElementById('checkout-btn').classList.toggle('hidden', !s.showCheckout);
+    }
+
+    document.querySelectorAll('.state-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        document.querySelectorAll('.state-pill').forEach((p) => {
+          p.className = 'state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm';
+        });
+        pill.className = 'state-pill px-gutter-sm py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm';
+        applyState(pill.dataset.state);
+      });
+    });
+
+    document.getElementById('checkin-action-btn').addEventListener('click', () => applyState('success'));
+  </script>
+
+
+</body></html>
