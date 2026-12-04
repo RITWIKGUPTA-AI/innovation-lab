@@ -1,0 +1,6 @@
+{
+  "name": "InnoLab — College Innovation Lab Management System",
+  "description": "Complete seat booking, GPS check-in, admin operations, and lab in-charge verification frontend for the College Innovation Lab.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": []
+}

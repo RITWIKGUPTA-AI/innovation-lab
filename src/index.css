@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #091426;
+    background-color: #F4F6F9;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #091426;
+    outline-offset: 2px;
+  }
+}
+
+@keyframes authKenBurns {
+  0% {
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.11) translate3d(-1.2%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes authAmbientDrift {
+  0% {
+    transform: translate3d(-4%, -2%, 0) scale(1);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.08);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(-4%, -2%, 0) scale(1);
+    opacity: 0.28;
+  }
+}
+
+@keyframes authLightSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.14;
+  }
+  50% {
+    opacity: 0.08;
+  }
+  100% {
+    transform: translate3d(180%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes authFloatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.animate-auth-kenburns {
+  animation: authKenBurns 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-auth-drift {
+  animation: authAmbientDrift 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-auth-drift-reverse {
+  animation: authAmbientDrift 20s ease-in-out infinite reverse;
+  will-change: transform, opacity;
+}
+
+.animate-auth-sweep {
+  animation: authLightSweep 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-auth-float {
+  animation: authFloatSlow 7s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .animate-auth-kenburns,
+  .animate-auth-drift,
+  .animate-auth-drift-reverse,
+  .animate-auth-sweep,
+  .animate-auth-float {
+    animation: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
