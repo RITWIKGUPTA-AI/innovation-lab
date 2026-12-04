@@ -8,6 +8,10 @@ import {
   LogOut,
   ArrowLeft,
   User,
+  UserPlus,
+  Loader2,
+  ClipboardList,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useLab } from '../../context/LabContext';
 import { BrandMark } from '../common/BrandMark';
@@ -23,10 +27,10 @@ interface StudentLayoutProps {
 
 const NAV_ITEMS = [
   { label: 'Home', path: '/student/dashboard', icon: Home },
-  { label: 'Book Seat', path: '/student/book', icon: PlusCircle },
-  { label: 'My Bookings', path: '/student/bookings', icon: CalendarDays },
+  { label: 'Check In', path: '/student/book', icon: PlusCircle },
+  { label: 'Visit History', path: '/student/bookings', icon: CalendarDays },
   { label: 'GPS Check-in', path: '/student/check-in', icon: Crosshair },
-  { label: 'Profile', path: '/student/profile', icon: User },
+  { label: 'Student Profile', path: '/student/profile', icon: User },
 ];
 
 export const StudentLayout: React.FC<StudentLayoutProps> = ({
@@ -39,11 +43,13 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
 }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { currentStudent, logoutStudent } = useLab();
+  const { currentStudent, authUser, isStaffAuthenticated, signOut, signingOut } = useLab();
 
-  const handleSignOut = () => {
-    logoutStudent();
-    navigate('/login');
+  const handleSignOut = async () => {
+    const res = await signOut();
+    if (res.ok) {
+      navigate('/login', { replace: true });
+    }
   };
 
   return (
@@ -78,34 +84,73 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                   </Link>
                 );
               })}
+
+              {isStaffAuthenticated && (
+                <Link
+                  to="/register"
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-teal-700 hover:bg-teal-50 transition-colors whitespace-nowrap"
+                >
+                  <UserPlus className="w-4 h-4 shrink-0" />
+                  <span>Register Student</span>
+                </Link>
+              )}
             </nav>
+
+            {isStaffAuthenticated && (
+              <div className="mt-6 pt-5 border-t border-slate-100 space-y-1">
+                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Switch Desk
+                </p>
+                <Link
+                  to="/incharge/schedule"
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#091426] transition-colors"
+                >
+                  <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                  <span>Daily Sheet &amp; Desk</span>
+                </Link>
+                <Link
+                  to="/admin/dashboard"
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#091426] transition-colors"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                  <span>Admin Console</span>
+                </Link>
+              </div>
+            )}
           </div>
 
           <div className="pt-5 mt-6 border-t border-slate-100 space-y-3">
-            <Link
-              to="/student/profile"
-              className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors"
-            >
-              <div className="w-9 h-9 rounded-lg bg-[#091426] text-teal-300 text-xs font-bold flex items-center justify-center shrink-0">
-                {currentStudent.initials}
+            {(authUser || currentStudent) && (
+              <div className="flex items-center gap-3 px-2 py-1">
+                <div className="w-9 h-9 rounded-lg bg-[#091426] text-teal-300 text-xs font-bold flex items-center justify-center shrink-0">
+                  {authUser ? authUser.initials : currentStudent?.initials || 'ST'}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#091426] truncate">
+                    {authUser ? authUser.displayName : currentStudent?.name}
+                  </p>
+                  <p
+                    className="text-[11px] text-slate-500 truncate"
+                    title={authUser ? authUser.email : currentStudent?.email}
+                  >
+                    {authUser ? authUser.email : currentStudent?.email}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#091426] truncate">
-                  {currentStudent.fullName}
-                </p>
-                <p className="text-xs font-mono text-slate-500 truncate">
-                  {currentStudent.rollNumber}
-                </p>
-              </div>
-            </Link>
+            )}
 
             <button
               type="button"
               onClick={handleSignOut}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-[#091426] hover:bg-slate-100 transition-colors"
+              disabled={signingOut}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-[#091426] hover:bg-slate-100 disabled:opacity-50 transition-colors"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
+              {signingOut ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LogOut className="w-3.5 h-3.5" />
+              )}
+              <span>{signingOut ? 'Signing Out…' : 'Logout'}</span>
             </button>
           </div>
         </aside>
@@ -124,7 +169,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                   </Link>
                 </div>
                 <div className="hidden lg:flex items-center gap-2 text-xs text-slate-500">
-                  <span>Student Portal</span>
+                  <span>Check-In Desk</span>
                   <span aria-hidden="true">/</span>
                   <span className="font-semibold text-[#091426]">
                     {NAV_ITEMS.find(
@@ -134,24 +179,35 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 shrink-0">
-                <span className="hidden sm:inline text-xs text-slate-500 font-mono tabular-nums">
-                  {currentStudent.rollNumber} · {currentStudent.department}
-                </span>
+              <div className="flex items-center gap-3 shrink-0">
+                {currentStudent && (
+                  <span className="hidden md:inline text-xs text-slate-500 truncate max-w-[220px]">
+                    Active: <strong className="text-[#091426]">{currentStudent.name}</strong>
+                  </span>
+                )}
+                {isStaffAuthenticated && (
+                  <Link
+                    to="/incharge/schedule"
+                    className="lg:hidden px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+                  >
+                    Daily Sheet
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#091426]"
+                  disabled={signingOut}
+                  className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#091426] disabled:opacity-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
+                  <span>{signingOut ? '…' : 'Logout'}</span>
                 </button>
                 <Link
                   to="/student/book"
                   className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#091426] hover:bg-[#162442] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
-                  <span>Book a Seat</span>
+                  <span>New Check-In</span>
                 </Link>
               </div>
             </>
@@ -175,9 +231,11 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                   )}
                 </div>
               </div>
-              <span className="hidden sm:inline text-xs font-mono text-slate-500 shrink-0 tabular-nums">
-                {currentStudent.rollNumber}
-              </span>
+              {currentStudent && (
+                <span className="hidden sm:inline text-xs text-slate-500 shrink-0 truncate max-w-[200px]">
+                  {currentStudent.name}
+                </span>
+              )}
             </div>
           )}
         </header>
@@ -207,7 +265,10 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                 >
                   <Icon className="w-4 h-4" strokeWidth={active ? 2.25 : 1.75} />
                   <span className="text-[11px] leading-none whitespace-nowrap">
-                    {item.label.replace(' Seat', '').replace('My ', '').replace('GPS ', '')}
+                    {item.label
+                      .replace('Student ', '')
+                      .replace('Visit ', '')
+                      .replace('GPS ', '')}
                   </span>
                 </Link>
               );

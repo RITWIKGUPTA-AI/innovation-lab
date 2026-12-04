@@ -1,203 +1,268 @@
 import React, { useState } from 'react';
-import {
-  Link,
-  Navigate,
-  useLocation,
-  useNavigate,
-  useSearchParams,
-} from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import {
-  ShieldCheck,
+  Mail,
   Lock,
-  User,
   AlertCircle,
   ArrowRight,
   Eye,
   EyeOff,
   MapPin,
+  ShieldCheck,
+  Loader2,
+  LayoutDashboard,
+  ClipboardList,
+  GraduationCap,
+  UserPlus,
 } from 'lucide-react';
 import { AuthBackdropLayout } from '../../components/layouts/AuthBackdropLayout';
 import { useLab } from '../../context/LabContext';
-import { StaffRole } from '../../types/lab';
+
+type StaffDestination = 'admin' | 'incharge';
+
+function getSafeStaffRedirect(from: unknown, destination: StaffDestination): string {
+  if (
+    typeof from === 'string' &&
+    from.startsWith('/') &&
+    !from.startsWith('//') &&
+    from !== '/login' &&
+    from !== '/admin/login' &&
+    from !== '/register'
+  ) {
+    return from;
+  }
+  return destination === 'incharge' ? '/incharge/schedule' : '/admin/dashboard';
+}
 
 export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
   const prefersReducedMotion = useReducedMotion();
-  const {
-    loginAdmin,
-    isAdminAuthenticated,
-    isInChargeAuthenticated,
-    isStudentAuthenticated,
-    settings,
-  } = useLab();
+  const { signIn, isStaffAuthenticated, authLoading, authError, sections, settings } =
+    useLab();
 
-  const initialRole: StaffRole =
-    searchParams.get('role') === 'incharge' ||
-    (location.state as { role?: StaffRole } | null)?.role === 'incharge'
+  const requestedFrom = (location.state as { from?: string } | null)?.from;
+  const initialDest: StaffDestination =
+    typeof requestedFrom === 'string' && requestedFrom.startsWith('/incharge')
       ? 'incharge'
       : 'admin';
 
-  const [role, setRole] = useState<StaffRole>(initialRole);
-  const [staffId, setStaffId] = useState('');
+  const [destination, setDestination] = useState<StaffDestination>(initialDest);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (isAdminAuthenticated) {
-    return <Navigate to="/admin/dashboard" replace />;
-  }
-  if (isInChargeAuthenticated) {
-    return <Navigate to="/incharge/schedule" replace />;
-  }
-  if (isStudentAuthenticated) {
-    return <Navigate to="/student/dashboard" replace />;
+  if (!authLoading && isStaffAuthenticated) {
+    return <Navigate to={getSafeStaffRedirect(requestedFrom, destination)} replace />;
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
-    const res = loginAdmin(staffId, password, role);
-    if (!res.ok) {
-      setError(res.error || 'Invalid credentials.');
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError('Please enter your staff email address.');
       return;
     }
-    navigate(res.role === 'admin' ? '/admin/dashboard' : '/incharge/schedule');
+    if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await signIn(cleanEmail, password);
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.error || 'Invalid email or password.');
+      return;
+    }
+
+    navigate(getSafeStaffRedirect(requestedFrom, destination), { replace: true });
   };
 
-  const applyDemoStaff = (targetRole: StaffRole) => {
-    setRole(targetRole);
-    setStaffId(targetRole === 'admin' ? 'FAC-IL-01' : 'LAB-IC-02');
-    setPassword('innolab2026');
-    setError(null);
-  };
+  const displayError = error || authError;
+  const totalSeats = sections.reduce((sum, s) => sum + s.totalSeats, 0);
 
   const leftHero = (
     <div className="max-w-xl space-y-6">
       <div className="space-y-3">
         <p className="inline-flex items-center gap-2 text-xs font-semibold text-teal-300 tracking-wide">
           <MapPin className="w-3.5 h-3.5 shrink-0" />
-          <span>{settings.institutionName} · Operations &amp; Duty Desk</span>
+          <span>{settings.institutionName} · Vedam, Gurugram</span>
         </p>
 
         <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.12] drop-shadow-sm">
-          Facility capacity controls and live entry verification
+          Staff desk, daily sheet, and admin console
         </h1>
 
         <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-lg">
-          Authorized faculty administrators and duty lab in-charge personnel sign in here
-          to manage lab bays, time windows, student access, and manual desk check-ins.
+          Sign in with your Supabase Auth staff account to verify check-ins, manage the
+          student directory, inspect analytics, and export the live daily attendance sheet
+          in IST.
         </p>
       </div>
 
-      <div className="pt-6 border-t border-white/20 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.38, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-          className={`p-4 rounded-xl backdrop-blur-md border transition-colors ${
-            role === 'admin'
-              ? 'bg-[#091426]/70 border-teal-400/70'
-              : 'bg-[#091426]/45 border-white/15'
-          }`}
+      {/* Quick Portal Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Link
+          to="/login"
+          className="p-3.5 rounded-xl bg-[#091426]/55 hover:bg-[#091426]/75 backdrop-blur-md border border-white/15 text-left transition-colors"
         >
-          <p className="text-sm font-semibold text-white">Lab Administrator</p>
-          <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-            Bay capacities, geofence rules, student restrictions, notices, and analytics
-          </p>
-        </motion.div>
-
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.38, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className={`p-4 rounded-xl backdrop-blur-md border transition-colors ${
-            role === 'incharge'
-              ? 'bg-[#091426]/70 border-teal-400/70'
-              : 'bg-[#091426]/45 border-white/15'
-          }`}
+          <GraduationCap className="w-4 h-4 text-teal-300 mb-1.5" />
+          <p className="text-xs font-bold text-white">Student Login</p>
+          <p className="text-[11px] text-slate-300 mt-0.5">Check in &amp; out</p>
+        </Link>
+        <Link
+          to="/register"
+          className="p-3.5 rounded-xl bg-[#091426]/55 hover:bg-[#091426]/75 backdrop-blur-md border border-white/15 text-left transition-colors"
         >
-          <p className="text-sm font-semibold text-white">Lab In-Charge Desk</p>
-          <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-            Daily slot roster, ID verification lookup, and indoor GPS exception overrides
-          </p>
-        </motion.div>
+          <UserPlus className="w-4 h-4 text-teal-300 mb-1.5" />
+          <p className="text-xs font-bold text-white">Registration</p>
+          <p className="text-[11px] text-slate-300 mt-0.5">New student profile</p>
+        </Link>
+        <Link
+          to="/admin/login"
+          className="p-3.5 rounded-xl bg-white/15 backdrop-blur-md border border-teal-300/60 text-left transition-colors"
+        >
+          <ShieldCheck className="w-4 h-4 text-teal-300 mb-1.5" />
+          <p className="text-xs font-bold text-white">Staff &amp; Admin</p>
+          <p className="text-[11px] text-slate-200 mt-0.5">Daily sheet &amp; console</p>
+        </Link>
       </div>
+
+      {/* Facility Zones Overview */}
+      <div className="pt-5 border-t border-white/20">
+        <div className="flex items-baseline justify-between gap-4 mb-3">
+          <span className="text-xs font-medium text-slate-300">
+            Managed Engineering Bays
+          </span>
+          <span className="text-xs font-mono font-semibold text-teal-300 tabular-nums">
+            {totalSeats} total workstations
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          {sections.map((sec, idx) => (
+            <motion.div
+              key={sec.id}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.38,
+                delay: 0.1 + idx * 0.06,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+              className="p-3 rounded-xl bg-[#091426]/55 backdrop-blur-md border border-white/15"
+            >
+              <p className="text-sm font-semibold text-white truncate">{sec.name}</p>
+              <p className="text-xs font-mono text-teal-300 tabular-nums mt-0.5">
+                {sec.totalSeats} seats
+              </p>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+
+      <p className="text-xs text-slate-300/90 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>Supabase Auth Protected</span>
+        <span aria-hidden="true">·</span>
+        <span>Session Persists Across Refresh</span>
+        <span aria-hidden="true">·</span>
+        <span>IST (12-Hour) Daily Sheet</span>
+      </p>
     </div>
   );
 
   return (
     <AuthBackdropLayout
       activeRoute="admin"
-      topAction={{ label: 'Student Portal', to: '/login', variant: 'secondary' }}
+      showNav={false}
+      topAction={{ label: 'Student Login', to: '/login', variant: 'secondary' }}
       leftContent={leftHero}
     >
       <section className="bg-white/95 backdrop-blur-xl border border-white/60 shadow-[0_24px_60px_-15px_rgba(9,20,38,0.5)] rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
         <div>
-          {/* 3-Portal Switcher */}
-          <div className="grid grid-cols-3 p-1 bg-slate-100 rounded-lg mb-6 gap-1">
+          {/* All Three Portals Switcher */}
+          <div
+            role="tablist"
+            aria-label="Choose access mode"
+            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80 mb-6"
+          >
             <Link
               to="/login"
-              className="py-2 px-2 rounded-md text-slate-600 hover:text-[#091426] text-xs font-semibold text-center transition-colors whitespace-nowrap"
+              role="tab"
+              aria-selected={false}
+              className="py-2 px-2 rounded-lg text-center text-xs font-semibold text-slate-600 hover:text-[#091426] hover:bg-white/70 transition-colors whitespace-nowrap"
             >
               Student Login
             </Link>
             <Link
               to="/register"
-              className="py-2 px-2 rounded-md text-slate-600 hover:text-[#091426] text-xs font-semibold text-center transition-colors whitespace-nowrap"
+              role="tab"
+              aria-selected={false}
+              className="py-2 px-2 rounded-lg text-center text-xs font-semibold text-slate-600 hover:text-[#091426] hover:bg-white/70 transition-colors whitespace-nowrap"
             >
               Register
             </Link>
-            <span className="py-2 px-2 rounded-md bg-white text-[#091426] text-xs font-semibold text-center shadow-xs whitespace-nowrap">
+            <Link
+              to="/admin/login"
+              role="tab"
+              aria-selected={true}
+              className="py-2 px-2 rounded-lg text-center text-xs font-semibold bg-[#091426] text-white shadow-xs transition-colors whitespace-nowrap"
+            >
               Staff &amp; Admin
-            </span>
+            </Link>
           </div>
 
-          <div className="flex items-center gap-2.5 text-[#091426]">
-            <ShieldCheck className="w-5 h-5 text-teal-700 shrink-0" />
-            <h2 className="text-2xl font-bold tracking-tight">
-              Staff &amp; Admin Sign In
-            </h2>
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-teal-700 mb-2">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>Supabase Auth · Staff Access</span>
           </div>
+
+          <h2 className="text-2xl font-bold text-[#091426] tracking-tight">
+            Staff &amp; Admin Login
+          </h2>
           <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
-            Select your operational role and authenticate with your assigned Staff ID.
+            Sign in with your authorized email and password. Once logged in you can switch
+            between Admin, Lab In-Charge, and the Student Check-In Desk.
           </p>
 
-          {/* Role Toggle */}
-          <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-lg mt-5 gap-1">
+          {/* Starting Desk Toggle */}
+          <div className="mt-4 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => {
-                setRole('admin');
-                setError(null);
-              }}
-              className={`py-2 px-3 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
-                role === 'admin'
-                  ? 'bg-white text-[#091426] shadow-xs'
-                  : 'text-slate-600 hover:text-[#091426]'
+              onClick={() => setDestination('admin')}
+              disabled={submitting}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                destination === 'admin'
+                  ? 'border-[#091426] bg-[#091426]/5 text-[#091426]'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
               }`}
             >
-              Lab Administrator
+              <LayoutDashboard className="w-3.5 h-3.5 text-teal-700" />
+              <span>Admin Console</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                setRole('incharge');
-                setError(null);
-              }}
-              className={`py-2 px-3 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
-                role === 'incharge'
-                  ? 'bg-white text-[#091426] shadow-xs'
-                  : 'text-slate-600 hover:text-[#091426]'
+              onClick={() => setDestination('incharge')}
+              disabled={submitting}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                destination === 'incharge'
+                  ? 'border-[#091426] bg-[#091426]/5 text-[#091426]'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
               }`}
             >
-              Lab In-Charge
+              <ClipboardList className="w-3.5 h-3.5 text-teal-700" />
+              <span>Lab In-Charge</span>
             </button>
           </div>
 
-          {error && (
+          {displayError && (
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
@@ -206,29 +271,36 @@ export const AdminLoginPage: React.FC = () => {
               className="mt-4 p-3.5 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-              <span>{error}</span>
+              <div>
+                <p className="font-semibold">Sign In Error</p>
+                <p className="mt-0.5 leading-relaxed">{displayError}</p>
+              </div>
             </motion.div>
           )}
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
               <label
-                htmlFor="staff-id"
+                htmlFor="staff-email"
                 className="block text-xs font-semibold text-[#091426] mb-1.5"
               >
-                Staff ID
+                Staff Email
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  id="staff-id"
-                  type="text"
-                  value={staffId}
-                  onChange={(e) => setStaffId(e.target.value)}
-                  placeholder={role === 'admin' ? 'FAC-IL-01' : 'LAB-IC-02'}
-                  autoComplete="username"
+                  id="staff-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="staff@college.edu"
+                  autoComplete="email"
+                  disabled={submitting}
                   required
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-mono uppercase placeholder:normal-case placeholder:font-sans text-[#091426] focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] transition-colors"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 disabled:text-slate-400 transition-colors"
                 />
               </div>
             </div>
@@ -246,15 +318,20 @@ export const AdminLoginPage: React.FC = () => {
                   id="staff-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter staff password"
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Enter your password"
                   autoComplete="current-password"
+                  disabled={submitting}
                   required
-                  className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] transition-colors"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 disabled:text-slate-400 transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={submitting}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-[#091426] transition-colors"
                 >
@@ -270,52 +347,29 @@ export const AdminLoginPage: React.FC = () => {
             <motion.button
               whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
               type="submit"
-              className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              disabled={submitting}
+              className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] disabled:bg-slate-400 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <span>
-                {role === 'admin'
-                  ? 'Sign In to Admin Console'
-                  : 'Sign In to In-Charge Desk'}
-              </span>
-              <ArrowRight className="w-4 h-4" />
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Signing In…</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    Sign In to {destination === 'incharge' ? 'Daily Sheet Desk' : 'Admin Console'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </motion.button>
           </form>
-
-          {/* Demo Staff Credentials Quick-Fill */}
-          <div className="mt-6 pt-5 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-600 mb-2">
-              Demo Staff Credentials (Password:{' '}
-              <span className="font-mono">innolab2026</span>)
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => applyDemoStaff('admin')}
-                className="text-left px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 hover:border-teal-500/60 hover:bg-teal-50/40 transition-colors"
-              >
-                <p className="text-xs font-semibold text-[#091426]">Lab Administrator</p>
-                <p className="text-[11px] font-mono text-slate-500">FAC-IL-01</p>
-              </button>
-              <button
-                type="button"
-                onClick={() => applyDemoStaff('incharge')}
-                className="text-left px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 hover:border-teal-500/60 hover:bg-teal-50/40 transition-colors"
-              >
-                <p className="text-xs font-semibold text-[#091426]">Lab In-Charge</p>
-                <p className="text-[11px] font-mono text-slate-500">LAB-IC-02</p>
-              </button>
-            </div>
-          </div>
         </div>
 
-        <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-          <span className="text-slate-500">Booking a seat as a student?</span>
-          <Link
-            to="/login"
-            className="font-semibold text-[#091426] hover:text-teal-700 hover:underline whitespace-nowrap transition-colors"
-          >
-            Student Login →
-          </Link>
+        <div className="mt-5 pt-4 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
+          Staff sign-up is disabled. Accounts are created manually in the Supabase
+          Authentication dashboard.
         </div>
       </section>
     </AuthBackdropLayout>

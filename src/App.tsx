@@ -1,9 +1,10 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { LabProvider, useLab } from './context/LabContext';
-import { StaffRole } from './types/lab';
+import { BrandMark } from './components/common/BrandMark';
 
-// Student Pages
+// Student / Check-In Desk Pages
 import { StudentRegistrationPage } from './pages/student/StudentRegistrationPage';
 import { StudentLoginPage } from './pages/student/StudentLoginPage';
 import { StudentDashboardPage } from './pages/student/StudentDashboardPage';
@@ -14,7 +15,7 @@ import { GpsCheckInPage } from './pages/student/GpsCheckInPage';
 import { StudentProfilePage } from './pages/student/StudentProfilePage';
 import { ToastViewport } from './components/common/ToastViewport';
 
-// Admin Pages
+// Admin Console Pages
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { BookingManagementPage } from './pages/admin/BookingManagementPage';
@@ -24,51 +25,51 @@ import { TimeSlotManagementPage } from './pages/admin/TimeSlotManagementPage';
 import { LabSettingsPage } from './pages/admin/LabSettingsPage';
 import { ReportsAnalyticsPage } from './pages/admin/ReportsAnalyticsPage';
 
-// Lab In-Charge Pages
+// Lab In-Charge / Daily Sheet Pages
 import { DailySchedulePage } from './pages/incharge/DailySchedulePage';
 import { BookingVerificationPage } from './pages/incharge/BookingVerificationPage';
 import { ManualCheckInPage } from './pages/incharge/ManualCheckInPage';
 
-const HomeRedirect: React.FC = () => {
-  const { isStudentAuthenticated, isAdminAuthenticated, isInChargeAuthenticated } = useLab();
+const SessionLoadingScreen: React.FC = () => (
+  <div className="min-h-screen bg-[#091426] flex flex-col items-center justify-center gap-4 text-white px-4">
+    <BrandMark tone="light" />
+    <div className="flex items-center gap-2.5 text-sm text-slate-300 mt-2">
+      <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+      <span>Restoring session…</span>
+    </div>
+  </div>
+);
 
-  if (isStudentAuthenticated) {
-    return <Navigate to="/student/dashboard" replace />;
-  }
-  if (isAdminAuthenticated) {
-    return <Navigate to="/admin/dashboard" replace />;
-  }
-  if (isInChargeAuthenticated) {
-    return <Navigate to="/incharge/schedule" replace />;
-  }
+const HomeRedirect: React.FC = () => {
+  const { isAuthenticated, isStaffAuthenticated, authLoading } = useLab();
+  if (authLoading) return <SessionLoadingScreen />;
+  if (isStaffAuthenticated) return <Navigate to="/admin/dashboard" replace />;
+  if (isAuthenticated) return <Navigate to="/student/dashboard" replace />;
   return <Navigate to="/login" replace />;
 };
 
-const RequireStudentAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
-  const { isStudentAuthenticated } = useLab();
+const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { isAuthenticated, authLoading } = useLab();
   const location = useLocation();
 
-  if (!isStudentAuthenticated) {
+  if (authLoading) {
+    return <SessionLoadingScreen />;
+  }
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
   return children;
 };
 
-const RequireStaffAuth: React.FC<{
-  allowedRole: StaffRole;
-  children: React.ReactElement;
-}> = ({ allowedRole, children }) => {
-  const { currentStaff } = useLab();
+const RequireStaffAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { isStaffAuthenticated, authLoading } = useLab();
   const location = useLocation();
 
-  if (!currentStaff || currentStaff.role !== allowedRole) {
-    return (
-      <Navigate
-        to={`/admin/login?role=${allowedRole}`}
-        replace
-        state={{ from: location.pathname, role: allowedRole }}
-      />
-    );
+  if (authLoading) {
+    return <SessionLoadingScreen />;
+  }
+  if (!isStaffAuthenticated) {
+    return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   }
   return children;
 };
@@ -80,82 +81,82 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomeRedirect />} />
 
-          {/* Public Auth Entry Routes */}
+          {/* All Three Portal Entry Screens over the animated Innovation Lab backdrop */}
           <Route path="/login" element={<StudentLoginPage />} />
           <Route path="/register" element={<StudentRegistrationPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
 
-          {/* Protected Student Portal */}
+          {/* Protected Student / Check-In Portal */}
           <Route
             path="/student/dashboard"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <StudentDashboardPage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
           <Route
             path="/student/book"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <NewBookingPage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
           <Route
             path="/student/confirmation"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <BookingConfirmationPage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
           <Route
             path="/student/confirmation/:bookingId"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <BookingConfirmationPage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
           <Route
             path="/student/bookings"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <MyBookingsPage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
           <Route
             path="/student/check-in"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <GpsCheckInPage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
           <Route
             path="/student/check-in/:bookingId"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <GpsCheckInPage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
           <Route
             path="/student/profile"
             element={
-              <RequireStudentAuth>
+              <RequireAuth>
                 <StudentProfilePage />
-              </RequireStudentAuth>
+              </RequireAuth>
             }
           />
 
-          {/* Protected Admin Console */}
+          {/* Protected Admin Console (Supabase Auth staff session required) */}
           <Route
             path="/admin/dashboard"
             element={
-              <RequireStaffAuth allowedRole="admin">
+              <RequireStaffAuth>
                 <AdminDashboardPage />
               </RequireStaffAuth>
             }
@@ -163,7 +164,7 @@ export default function App() {
           <Route
             path="/admin/bookings"
             element={
-              <RequireStaffAuth allowedRole="admin">
+              <RequireStaffAuth>
                 <BookingManagementPage />
               </RequireStaffAuth>
             }
@@ -171,7 +172,7 @@ export default function App() {
           <Route
             path="/admin/students"
             element={
-              <RequireStaffAuth allowedRole="admin">
+              <RequireStaffAuth>
                 <StudentManagementPage />
               </RequireStaffAuth>
             }
@@ -179,7 +180,7 @@ export default function App() {
           <Route
             path="/admin/sections"
             element={
-              <RequireStaffAuth allowedRole="admin">
+              <RequireStaffAuth>
                 <SectionManagementPage />
               </RequireStaffAuth>
             }
@@ -187,7 +188,7 @@ export default function App() {
           <Route
             path="/admin/slots"
             element={
-              <RequireStaffAuth allowedRole="admin">
+              <RequireStaffAuth>
                 <TimeSlotManagementPage />
               </RequireStaffAuth>
             }
@@ -195,7 +196,7 @@ export default function App() {
           <Route
             path="/admin/settings"
             element={
-              <RequireStaffAuth allowedRole="admin">
+              <RequireStaffAuth>
                 <LabSettingsPage />
               </RequireStaffAuth>
             }
@@ -203,17 +204,17 @@ export default function App() {
           <Route
             path="/admin/reports"
             element={
-              <RequireStaffAuth allowedRole="admin">
+              <RequireStaffAuth>
                 <ReportsAnalyticsPage />
               </RequireStaffAuth>
             }
           />
 
-          {/* Protected Lab In-Charge Desk */}
+          {/* Protected Lab In-Charge / Daily Sheet Desk (Supabase Auth staff session required) */}
           <Route
             path="/incharge/schedule"
             element={
-              <RequireStaffAuth allowedRole="incharge">
+              <RequireStaffAuth>
                 <DailySchedulePage />
               </RequireStaffAuth>
             }
@@ -221,7 +222,7 @@ export default function App() {
           <Route
             path="/incharge/verify"
             element={
-              <RequireStaffAuth allowedRole="incharge">
+              <RequireStaffAuth>
                 <BookingVerificationPage />
               </RequireStaffAuth>
             }
@@ -229,7 +230,7 @@ export default function App() {
           <Route
             path="/incharge/manual-checkin"
             element={
-              <RequireStaffAuth allowedRole="incharge">
+              <RequireStaffAuth>
                 <ManualCheckInPage />
               </RequireStaffAuth>
             }

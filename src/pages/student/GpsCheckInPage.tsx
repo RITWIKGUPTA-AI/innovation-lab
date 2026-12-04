@@ -1,392 +1,449 @@
-import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Crosshair,
   Shield,
   CheckCircle2,
-  AlertTriangle,
+  AlertCircle,
+  LogOut,
+  Loader2,
   MapPinOff,
-  WifiOff,
-  Clock,
 } from 'lucide-react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
 
-type CheckInState =
-  | 'Ready'
-  | 'Success'
-  | 'Too Far'
-  | 'Denied'
-  | 'Unavailable'
-  | 'Manual Pending';
-
-const STATE_OPTIONS: CheckInState[] = [
-  'Ready',
-  'Success',
-  'Too Far',
-  'Denied',
-  'Unavailable',
-  'Manual Pending',
-];
+function haversineMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
 
 export const GpsCheckInPage: React.FC = () => {
   const { bookingId } = useParams();
   const navigate = useNavigate();
   const {
+    students,
     currentStudent,
+    setCurrentStudentId,
     bookings,
     settings,
-    updateBookingStatus,
-    requestManualCheckIn,
+    checkIn,
+    checkOutByLogId,
+    saving,
   } = useLab();
 
-  const studentBookings = bookings.filter(
-    (b) => b.studentRoll === currentStudent.rollNumber
-  );
-  const activeCandidates = studentBookings.filter(
-    (b) => b.status === 'Booked' || b.status === 'Manual Pending' || b.status === 'Checked-in'
-  );
+  const targetFromParam = bookingId
+    ? bookings.find((b) => b.id === bookingId) || null
+    : null;
 
-  const selectedBooking =
-    bookings.find((b) => b.id === bookingId) ||
-    activeCandidates[0] ||
-    studentBookings[0];
-
-  const [checkInState, setCheckInState] = useState<CheckInState>(() => {
-    if (selectedBooking?.status === 'Checked-in') return 'Success';
-    if (selectedBooking?.status === 'Manual Pending') return 'Manual Pending';
-    return 'Ready';
-  });
-  const [measuredDistance, setMeasuredDistance] = useState<number>(18);
-  const [locating, setLocating] = useState(false);
-
-  const handleVerifyLocation = () => {
-    if (!selectedBooking) return;
-    setLocating(true);
-
-    const finalizeSuccess = (dist: number) => {
-      setMeasuredDistance(dist);
-      setCheckInState('Success');
-      updateBookingStatus(selectedBooking.id, 'Checked-in', 'GPS', dist);
-      setLocating(false);
-    };
-
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        () => {
-          finalizeSuccess(18);
-        },
-        () => {
-          finalizeSuccess(22);
-        },
-        { timeout: 2500 }
-      );
-    } else {
-      setTimeout(() => finalizeSuccess(18), 450);
+  const activeStudent = useMemo(() => {
+    if (targetFromParam) {
+      return students.find((s) => s.id === targetFromParam.studentId) || currentStudent;
     }
-  };
+    return currentStudent;
+  }, [targetFromParam, students, currentStudent]);
 
-  const handleRequestManual = () => {
-    if (!selectedBooking) return;
-    const reasonText =
-      checkInState === 'Too Far'
-        ? `GPS Drift (Reading ${measuredDistance}m near Lab Entrance)`
-        : checkInState === 'Denied'
-        ? 'Location Permission Denied on Device'
-        : 'GPS Signal Unavailable Indoors';
-
-    requestManualCheckIn(
-      selectedBooking.id,
-      reasonText,
-      checkInState === 'Too Far' ? measuredDistance : undefined
+  const openVisit = useMemo(() => {
+    if (!activeStudent) return null;
+    return (
+      bookings.find(
+        (b) => b.studentId === activeStudent.id && b.status === 'Checked-in'
+      ) || null
     );
-    setCheckInState('Manual Pending');
+  }, [bookings, activeStudent]);
+
+  const [purpose, setPurpose] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<{
+    distance: number | null;
+    note: string;
+    ok: boolean;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const isBusy = locating || saving;
+
+  const performCheckIn = async () => {
+    setError(null);
+    if (!activeStudent) {
+      setError('Please select or register a student first.');
+      return;
+    }
+    if (openVisit) {
+      setError(
+        `${activeStudent.name} already has an open visit (checked in at ${openVisit.checkInIst} IST). Please check out first.`
+      );
+      return;
+    }
+    const cleanPurpose = purpose.trim();
+    if (cleanPurpose.length < 3) {
+      setError('Please enter a purpose of visit (at least 3 characters).');
+      return;
+    }
+
+    const res = await checkIn({
+      studentId: activeStudent.id,
+      purpose: cleanPurpose,
+    });
+    if (!res.ok || !res.data) {
+      setError(res.error || 'Failed to record check-in.');
+      return;
+    }
+    setPurpose('');
+    navigate(`/student/confirmation/${res.data.id}`);
   };
 
-  const handleStateSwitch = (state: CheckInState) => {
-    setCheckInState(state);
-    if (state === 'Too Far') setMeasuredDistance(142);
-    if (state === 'Success') setMeasuredDistance(18);
+  const handleVerifyAndCheckIn = () => {
+    setError(null);
+    if (!activeStudent) {
+      setError('Please select a registered student first.');
+      return;
+    }
+    if (purpose.trim().length < 3) {
+      setError('Please enter a purpose of visit before checking in.');
+      return;
+    }
+
+    if (!('geolocation' in navigator)) {
+      setGpsStatus({
+        distance: null,
+        note: 'Browser geolocation unavailable — recording direct check-in.',
+        ok: false,
+      });
+      void performCheckIn();
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const dist = haversineMeters(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          settings.latitude,
+          settings.longitude
+        );
+        setGpsStatus({
+          distance: dist,
+          note:
+            dist <= settings.geofenceRadiusMeters
+              ? `Verified within ${settings.geofenceRadiusMeters}m lab perimeter.`
+              : `Measured ${dist}m from configured lab coordinates (limit ${settings.geofenceRadiusMeters}m).`,
+          ok: dist <= settings.geofenceRadiusMeters,
+        });
+        setLocating(false);
+        void performCheckIn();
+      },
+      (geoErr) => {
+        setLocating(false);
+        setGpsStatus({
+          distance: null,
+          note:
+            geoErr.code === 1
+              ? 'Location permission denied. You can still use Direct Check-In below.'
+              : 'Could not read GPS signal indoors. Use Direct Check-In below.',
+          ok: false,
+        });
+      },
+      { timeout: 4000, enableHighAccuracy: true }
+    );
+  };
+
+  const handleCheckOut = async () => {
+    setError(null);
+    if (!openVisit) {
+      setError('No open visit found to check out.');
+      return;
+    }
+    const res = await checkOutByLogId(openVisit.id);
+    if (!res.ok) {
+      setError(res.error || 'Could not record check-out.');
+    }
   };
 
   return (
     <StudentLayout
       headerVariant="back"
-      backTitle="GPS Check-in"
-      backSubtitle="Verify your location inside the Innovation Lab geofence"
+      backTitle="GPS Check-in & Check-out"
+      backSubtitle="Record permanent attendance in Supabase with IST 12-hour timestamps"
       backTo="/student/dashboard"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Primary Verification Card */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 text-center">
-          {checkInState === 'Ready' && (
-            <>
-              <div className="w-20 h-20 rounded-full border-2 border-dashed border-[#091426]/30 flex items-center justify-center mx-auto">
-                <div className="w-12 h-12 rounded-full bg-[#091426] text-white flex items-center justify-center">
-                  <Crosshair className="w-5 h-5" />
-                </div>
-              </div>
-              <h2 className="text-xl font-bold text-[#091426] mt-4">
-                {settings.geofenceRadiusMeters}-Metre Lab Geofence
-              </h2>
-              <p className="text-sm text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                Confirm your device is within {settings.geofenceRadiusMeters} metres of the
-                Innovation Lab entrance to unlock your seat.
-              </p>
-
-              <div className="mt-6 py-3 px-4 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs max-w-sm mx-auto">
-                <span className="text-slate-500 font-medium">Permitted Range</span>
-                <span className="font-mono font-bold text-[#091426] tabular-nums">
-                  ≤ {settings.geofenceRadiusMeters} m
-                </span>
-              </div>
-
-              <button
-                type="button"
-                disabled={locating || !selectedBooking}
-                onClick={handleVerifyLocation}
-                className="mt-5 w-full max-w-sm py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#162442] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-70"
-              >
-                <Crosshair className="w-4 h-4" />
-                <span>
-                  {locating ? 'Verifying GPS Coordinates...' : 'Verify Location & Check In'}
-                </span>
-              </button>
-            </>
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+          {error && (
+            <div
+              role="alert"
+              className="mb-5 p-3.5 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <span>{error}</span>
+            </div>
           )}
 
-          {checkInState === 'Success' && (
-            <>
+          {!activeStudent ? (
+            <div className="text-center py-8">
+              <p className="text-sm font-bold text-[#091426]">No student registered yet</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Register a student before recording a check-in.
+              </p>
+              <Link
+                to="/register"
+                className="inline-block mt-4 px-4 py-2 rounded-lg bg-[#091426] text-white text-xs font-semibold"
+              >
+                Register Student
+              </Link>
+            </div>
+          ) : openVisit ? (
+            <div className="text-center">
               <div className="w-20 h-20 rounded-full border-2 border-dashed border-emerald-300 flex items-center justify-center mx-auto">
                 <div className="w-12 h-12 rounded-full bg-emerald-600 text-white flex items-center justify-center">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
               </div>
               <h2 className="text-xl font-bold text-[#091426] mt-4">
-                Checked In Successfully
+                Currently Checked In
               </h2>
-              <p className="text-sm text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                Location verified inside the lab perimeter. Proceed to{' '}
-                <span className="font-semibold text-[#091426]">
-                  {selectedBooking?.sectionName} · Seat {selectedBooking?.seatNumber}
-                </span>
-                .
-              </p>
-              <div className="mt-5 py-3 px-4 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs max-w-sm mx-auto">
-                <span className="text-emerald-800 font-medium">Measured Distance</span>
-                <span className="font-mono font-bold text-emerald-700 tabular-nums">
-                  {measuredDistance} m (Within ≤ {settings.geofenceRadiusMeters} m)
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/student/dashboard')}
-                className="mt-5 w-full max-w-sm py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#162442] text-white text-sm font-semibold transition-colors"
-              >
-                Return to Student Dashboard
-              </button>
-            </>
-          )}
-
-          {checkInState === 'Too Far' && (
-            <>
-              <div className="w-20 h-20 rounded-full border-2 border-dashed border-amber-300 flex items-center justify-center mx-auto">
-                <div className="w-12 h-12 rounded-full bg-amber-600 text-white flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-              </div>
-              <h2 className="text-xl font-bold text-[#091426] mt-4">
-                Outside Lab Perimeter
-              </h2>
-              <p className="text-sm text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                Your device appears{' '}
-                <span className="font-mono font-semibold text-amber-700 tabular-nums">
-                  {measuredDistance} m
-                </span>{' '}
-                from the lab entrance. Move closer or request manual desk check-in.
-              </p>
-              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-sm mx-auto">
-                <button
-                  type="button"
-                  onClick={handleVerifyLocation}
-                  className="py-2.5 px-3 rounded-lg bg-[#091426] text-white text-xs font-semibold"
-                >
-                  Retry GPS Check
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRequestManual}
-                  className="py-2.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#091426]"
-                >
-                  Request Manual Check-in
-                </button>
-              </div>
-            </>
-          )}
-
-          {checkInState === 'Denied' && (
-            <>
-              <div className="w-20 h-20 rounded-full border-2 border-dashed border-red-300 flex items-center justify-center mx-auto">
-                <div className="w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center">
-                  <MapPinOff className="w-5 h-5" />
-                </div>
-              </div>
-              <h2 className="text-xl font-bold text-[#091426] mt-4">
-                Location Access Denied
-              </h2>
-              <p className="text-sm text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                Enable browser location permission in site settings, or send a manual
-                verification request to the Lab In-Charge desk.
-              </p>
-              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-sm mx-auto">
-                <button
-                  type="button"
-                  onClick={handleVerifyLocation}
-                  className="py-2.5 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-[#091426]"
-                >
-                  Try Again
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRequestManual}
-                  className="py-2.5 px-3 rounded-lg bg-[#091426] text-white text-xs font-semibold"
-                >
-                  Request Manual Check-in
-                </button>
-              </div>
-            </>
-          )}
-
-          {checkInState === 'Unavailable' && (
-            <>
-              <div className="w-20 h-20 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center mx-auto">
-                <div className="w-12 h-12 rounded-full bg-slate-700 text-white flex items-center justify-center">
-                  <WifiOff className="w-5 h-5" />
-                </div>
-              </div>
-              <h2 className="text-xl font-bold text-[#091426] mt-4">
-                GPS Signal Unavailable
-              </h2>
-              <p className="text-sm text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                Indoor shielding can weaken GPS signals. Submit a manual desk request to
-                check in with your physical ID card.
-              </p>
-              <button
-                type="button"
-                onClick={handleRequestManual}
-                className="mt-6 w-full max-w-sm py-3 px-4 rounded-lg bg-[#091426] text-white text-xs sm:text-sm font-semibold"
-              >
-                Request Manual Check-in
-              </button>
-            </>
-          )}
-
-          {checkInState === 'Manual Pending' && (
-            <>
-              <div className="w-20 h-20 rounded-full border-2 border-dashed border-amber-300 flex items-center justify-center mx-auto">
-                <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
-                  <Clock className="w-5 h-5" />
-                </div>
-              </div>
-              <h2 className="text-xl font-bold text-[#091426] mt-4">
-                Manual Check-in Queued
-              </h2>
-              <p className="text-sm text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                Your verification request is waiting at the Lab In-Charge desk. Present
-                your college ID card with reference{' '}
+              <p className="text-sm text-slate-500 mt-1.5 max-w-md mx-auto leading-relaxed">
+                <strong className="text-[#091426]">{activeStudent.name}</strong> checked
+                in on <span className="font-mono">{openVisit.displayDate}</span> at{' '}
                 <span className="font-mono font-semibold text-[#091426]">
-                  {selectedBooking?.refCode}
+                  {openVisit.checkInIst} IST
                 </span>
-                .
+                . Check-out updates this exact same row.
               </p>
-              <button
-                type="button"
-                onClick={() => navigate('/student/bookings')}
-                className="mt-6 w-full max-w-sm py-3 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#091426]"
-              >
-                View My Bookings
-              </button>
-            </>
+
+              <div className="mt-5 p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-left text-xs max-w-md mx-auto space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-emerald-800">Check-in (IST)</span>
+                  <span className="font-mono font-bold text-emerald-900">
+                    {openVisit.checkInIst} IST
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-emerald-800">Elapsed Duration</span>
+                  <span className="font-mono font-semibold text-emerald-900">
+                    {openVisit.durationLabel}
+                  </span>
+                </div>
+                <div className="pt-1 border-t border-emerald-200/70">
+                  <span className="text-emerald-800 block">Purpose</span>
+                  <span className="text-emerald-950 font-medium break-words">
+                    {openVisit.purpose}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleCheckOut()}
+                  className="flex-1 py-3 px-4 rounded-lg bg-[#E1524B] hover:bg-[#c8413a] disabled:bg-slate-300 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saving Check-Out…</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogOut className="w-4 h-4" />
+                      <span>Check Out Now</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/student/confirmation/${openVisit.id}`)}
+                  className="py-3 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 text-sm font-semibold text-[#091426]"
+                >
+                  View Slip
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="text-center">
+                <div className="w-20 h-20 rounded-full border-2 border-dashed border-[#091426]/30 flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-full bg-[#091426] text-white flex items-center justify-center">
+                    <Crosshair className="w-5 h-5" />
+                  </div>
+                </div>
+                <h2 className="text-xl font-bold text-[#091426] mt-4">
+                  {settings.geofenceRadiusMeters}-Metre Lab Check-In
+                </h2>
+                <p className="text-sm text-slate-500 mt-1.5 max-w-md mx-auto leading-relaxed">
+                  Checking in <strong className="text-[#091426]">{activeStudent.name}</strong>.
+                  Enter the visit purpose below, then sample GPS or check in directly.
+                </p>
+              </div>
+
+              <div className="mt-6 max-w-md mx-auto space-y-4">
+                <div>
+                  <label
+                    htmlFor="gps-purpose"
+                    className="block text-xs font-semibold text-[#091426] mb-1.5"
+                  >
+                    Purpose of Visit <span className="text-[#E1524B]">*</span>
+                  </label>
+                  <textarea
+                    id="gps-purpose"
+                    rows={3}
+                    maxLength={250}
+                    value={purpose}
+                    onChange={(e) => {
+                      setPurpose(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    disabled={isBusy}
+                    placeholder="e.g., PCB debugging on soldering bench #4..."
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-[#091426] focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
+                  />
+                </div>
+
+                {gpsStatus && (
+                  <div
+                    className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
+                      gpsStatus.ok
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {gpsStatus.ok ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                    ) : (
+                      <MapPinOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                    )}
+                    <span>{gpsStatus.note}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isBusy || purpose.trim().length < 3}
+                  onClick={handleVerifyAndCheckIn}
+                  className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#162442] disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {isBusy ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>
+                        {locating ? 'Reading GPS Coordinates…' : 'Saving Check-In…'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Crosshair className="w-4 h-4 text-teal-400" />
+                      <span>Verify Location &amp; Check In</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isBusy || purpose.trim().length < 3}
+                  onClick={() => void performCheckIn()}
+                  className="w-full py-2.5 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-[#091426] transition-colors"
+                >
+                  Direct Desk Check-In (Skip GPS indoors)
+                </button>
+
+                <p className="text-[11px] text-center text-slate-400">
+                  Check-out is unavailable until this student has an open visit.
+                </p>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Right: Active Pass Details, Privacy, & Edge Case Simulator */}
+        {/* Right: Student Selector & Privacy */}
         <aside className="lg:col-span-5 space-y-5">
-          {selectedBooking && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
-                <div>
-                  <p className="text-xs text-slate-500">Active Reservation</p>
-                  <h3 className="text-base font-bold text-[#091426] mt-0.5">
-                    {selectedBooking.sectionName}
-                  </h3>
-                </div>
-                <StatusBadge
-                  status={
-                    checkInState === 'Success'
-                      ? 'Checked-in'
-                      : checkInState === 'Manual Pending'
-                      ? 'Manual Pending'
-                      : selectedBooking.status
-                  }
-                />
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <p className="text-xs text-slate-500">Selected Student</p>
+                <h3 className="text-base font-bold text-[#091426] mt-0.5">
+                  {activeStudent?.name || 'None'}
+                </h3>
               </div>
-              <dl className="mt-3 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Reference</dt>
-                  <dd className="font-mono font-semibold text-[#091426]">
-                    {selectedBooking.refCode}
+              {activeStudent && (
+                <StatusBadge status={openVisit ? 'Checked-in' : 'Idle'} />
+              )}
+            </div>
+
+            {students.length > 0 && (
+              <div>
+                <label
+                  htmlFor="gps-student-select"
+                  className="block text-xs font-semibold text-slate-600 mb-1"
+                >
+                  Switch Student
+                </label>
+                <select
+                  id="gps-student-select"
+                  value={activeStudent?.id || ''}
+                  onChange={(e) => {
+                    setCurrentStudentId(e.target.value);
+                    setError(null);
+                    setGpsStatus(null);
+                    if (bookingId) navigate('/student/check-in', { replace: true });
+                  }}
+                  disabled={isBusy}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-[#091426]"
+                >
+                  {students.map((stu) => (
+                    <option key={stu.id} value={stu.id}>
+                      {stu.name} ({stu.phone}){stu.hasOpenVisit ? ' — Checked In' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {activeStudent && (
+              <dl className="pt-2 space-y-2 text-xs">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Email</dt>
+                  <dd className="font-mono text-[#091426] truncate">
+                    {activeStudent.email}
                   </dd>
                 </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Assigned Seat</dt>
-                  <dd className="font-mono font-semibold text-[#091426]">
-                    {selectedBooking.seatNumber}
-                  </dd>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Phone</dt>
+                  <dd className="font-mono text-[#091426]">{activeStudent.phone}</dd>
                 </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Window</dt>
-                  <dd className="font-mono text-slate-700 tabular-nums">
-                    {selectedBooking.displayDate} · {selectedBooking.slotLabel}
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Total Visits</dt>
+                  <dd className="font-mono font-semibold text-[#091426]">
+                    {activeStudent.totalBookings}
                   </dd>
                 </div>
               </dl>
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3 text-xs text-slate-600 leading-relaxed">
             <Shield className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
             <p>
               <span className="font-semibold text-[#091426]">Location Privacy:</span> GPS
-              coordinates are sampled only when you tap Check In and are never tracked in
-              the background.
+              coordinates are checked only when you tap Check In and are never saved to
+              the database or tracked in the background.
             </p>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <p className="text-xs font-bold text-[#091426] mb-2.5">
-              Simulate Check-in Conditions
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {STATE_OPTIONS.map((opt) => {
-                const active = checkInState === opt;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => handleStateSwitch(opt)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-[#091426] text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </aside>
       </div>

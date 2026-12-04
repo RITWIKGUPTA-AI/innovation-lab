@@ -11,6 +11,9 @@ import {
   LogOut,
   Menu,
   X,
+  Home,
+  ClipboardList,
+  Loader2,
 } from 'lucide-react';
 import { BrandMark } from '../common/BrandMark';
 import { useLab } from '../../context/LabContext';
@@ -24,7 +27,7 @@ interface AdminLayoutProps {
 
 const ADMIN_NAV = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-  { label: 'Bookings', path: '/admin/bookings', icon: CalendarCheck2 },
+  { label: 'Attendance Logs', path: '/admin/bookings', icon: CalendarCheck2 },
   { label: 'Students', path: '/admin/students', icon: Users },
   { label: 'Sections', path: '/admin/sections', icon: Cpu },
   { label: 'Time Slots', path: '/admin/slots', icon: Clock },
@@ -40,46 +43,72 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { logoutAdmin, currentStaff } = useLab();
+  const { signOut, signingOut, authUser } = useLab();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const staffName = currentStaff?.name || 'Dr. Arvind Menon';
-  const staffTitle = currentStaff?.title || 'Lab Administrator';
-  const staffInitials = currentStaff?.initials || 'AM';
+  const staffName = authUser?.displayName || 'Staff User';
+  const staffEmail = authUser?.email || '';
+  const staffInitials = authUser?.initials || 'ST';
 
-  const handleSignOut = () => {
-    logoutAdmin();
-    navigate('/admin/login');
+  const handleSignOut = async () => {
+    const res = await signOut();
+    if (res.ok) {
+      navigate('/login', { replace: true });
+    }
   };
 
   const renderNavLinks = (onSelect?: () => void) => (
-    <nav className="space-y-1">
-      {ADMIN_NAV.map((item) => {
-        const Icon = item.icon;
-        const active = pathname === item.path;
-        return (
-          <Link
-            key={item.path}
-            to={item.path}
-            onClick={onSelect}
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-              active
-                ? 'bg-[#091426] text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-[#091426]'
-            }`}
-          >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span>{item.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
+    <>
+      <nav className="space-y-1">
+        {ADMIN_NAV.map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.path;
+          return (
+            <Link
+              key={item.path}
+              to={item.path}
+              onClick={onSelect}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-[#091426] text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-[#091426]'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="mt-6 pt-5 border-t border-slate-100 space-y-1">
+        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Switch Desk
+        </p>
+        <Link
+          to="/student/dashboard"
+          onClick={onSelect}
+          className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#091426] transition-colors"
+        >
+          <Home className="w-3.5 h-3.5 shrink-0" />
+          <span>Check-In Portal</span>
+        </Link>
+        <Link
+          to="/incharge/schedule"
+          onClick={onSelect}
+          className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#091426] transition-colors"
+        >
+          <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+          <span>Daily Sheet Desk</span>
+        </Link>
+      </div>
+    </>
   );
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 shrink-0 flex-col justify-between bg-white border-r border-slate-200 p-5 min-h-screen sticky top-0 h-screen">
+      <aside className="hidden lg:flex lg:w-64 shrink-0 flex-col justify-between bg-white border-r border-slate-200 p-5 min-h-screen sticky top-0 h-screen overflow-y-auto">
         <div>
           <div className="pb-5 mb-5 border-b border-slate-100">
             <Link to="/admin/dashboard" className="inline-block">
@@ -91,22 +120,29 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
         <div className="pt-5 mt-6 border-t border-slate-100 space-y-3">
           <div className="flex items-center gap-3 px-2 py-1">
-            <div className="w-9 h-9 rounded-lg bg-[#091426] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#091426] text-teal-300 text-xs font-bold flex items-center justify-center shrink-0">
               {staffInitials}
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[#091426] truncate">{staffName}</p>
-              <p className="text-xs text-slate-500 truncate">{staffTitle}</p>
+              <p className="text-[11px] text-slate-500 truncate" title={staffEmail}>
+                {staffEmail}
+              </p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#091426] transition-colors"
+            disabled={signingOut}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#091426] disabled:opacity-50 transition-colors"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
+            {signingOut ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <LogOut className="w-3.5 h-3.5" />
+            )}
+            <span>{signingOut ? 'Signing Out…' : 'Logout'}</span>
           </button>
         </div>
       </aside>
@@ -118,7 +154,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative w-72 max-w-[85vw] bg-white h-full p-5 flex flex-col justify-between shadow-xl z-10">
+          <div className="relative w-72 max-w-[85vw] bg-white h-full p-5 flex flex-col justify-between shadow-xl z-10 overflow-y-auto">
             <div>
               <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
                 <BrandMark subtitle="Admin Console" />
@@ -135,14 +171,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </div>
             <button
               type="button"
+              disabled={signingOut}
               onClick={() => {
                 setDrawerOpen(false);
-                handleSignOut();
+                void handleSignOut();
               }}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
+              <span>{signingOut ? 'Signing Out…' : 'Logout'}</span>
             </button>
           </div>
         </div>

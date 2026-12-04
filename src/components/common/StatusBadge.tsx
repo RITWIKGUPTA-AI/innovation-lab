@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Wrench,
   ShieldAlert,
+  LogOut,
 } from 'lucide-react';
 import { BookingStatus, SectionStatus } from '../../types/lab';
 
@@ -15,6 +16,9 @@ interface StatusBadgeProps {
     | BookingStatus
     | SectionStatus
     | 'Active'
+    | 'Idle'
+    | 'Open Visit'
+    | 'Completed'
     | 'Restricted'
     | 'Pending'
     | 'Approved'
@@ -27,6 +31,9 @@ const STATUS_CONFIG: Record<
 > = {
   Booked: { text: 'text-blue-700', icon: CalendarCheck2 },
   'Checked-in': { text: 'text-emerald-700', icon: CheckCircle2 },
+  'Open Visit': { text: 'text-emerald-700', icon: CheckCircle2 },
+  'Checked-out': { text: 'text-slate-600', icon: LogOut },
+  Completed: { text: 'text-slate-600', icon: CheckCircle2 },
   Cancelled: { text: 'text-red-700', icon: XCircle },
   'No-show': { text: 'text-slate-500', icon: AlertTriangle },
   'Manual Pending': { text: 'text-amber-700', icon: Clock },
@@ -34,6 +41,7 @@ const STATUS_CONFIG: Record<
   Maintenance: { text: 'text-amber-700', icon: Wrench },
   Closed: { text: 'text-red-700', icon: XCircle },
   Active: { text: 'text-emerald-700', icon: CheckCircle2 },
+  Idle: { text: 'text-slate-500', icon: Clock },
   Restricted: { text: 'text-red-700', icon: ShieldAlert },
   Pending: { text: 'text-amber-700', icon: Clock },
   Approved: { text: 'text-emerald-700', icon: CheckCircle2 },

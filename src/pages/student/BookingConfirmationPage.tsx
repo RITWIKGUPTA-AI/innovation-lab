@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   CheckCircle2,
   FileText,
-  Crosshair,
+  LogOut,
   Printer,
   CalendarPlus,
   Copy,
   Check,
   Download,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
+import { parseUtcTimestamp } from '../../utils/dates';
 
 function escapeIcsText(value: string): string {
   return value
@@ -23,19 +26,41 @@ function escapeIcsText(value: string): string {
     .replace(/\r?\n/g, '\\n');
 }
 
+function toIcsUtc(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}` +
+    `T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`
+  );
+}
+
 export const BookingConfirmationPage: React.FC = () => {
   const { bookingId } = useParams();
   const navigate = useNavigate();
-  const { bookings, timeSlots, settings, lastCreatedBookingId, showToast } = useLab();
+  const {
+    bookings,
+    settings,
+    lastCreatedLogId,
+    checkOutByLogId,
+    saving,
+    savingId,
+    showToast,
+  } = useLab();
+
   const [copied, setCopied] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [error, setError] = useState<string | null>(null);
 
-  const targetId = bookingId || lastCreatedBookingId;
-  const booking = bookings.find((b) => b.id === targetId) || bookings[0];
+  const targetId = bookingId || lastCreatedLogId;
+  const booking = bookings.find((b) => b.id === targetId) || bookings[0] || null;
 
   useEffect(() => {
+    if (!booking) {
+      setQrDataUrl('');
+      return;
+    }
     let active = true;
-    QRCode.toDataURL(booking.refCode, {
+    QRCode.toDataURL(booking.id, {
       width: 240,
       margin: 2,
       errorCorrectionLevel: 'M',
@@ -53,7 +78,34 @@ export const BookingConfirmationPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [booking.refCode]);
+  }, [booking]);
+
+  if (!booking) {
+    return (
+      <StudentLayout
+        headerVariant="back"
+        backTitle="Visit Pass Slip"
+        backSubtitle="No attendance record selected"
+        backTo="/student/dashboard"
+      >
+        <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+          <h1 className="text-lg font-bold text-[#091426]">No Visit Record Found</h1>
+          <p className="text-xs text-slate-500 mt-1.5">
+            Check in a student first to generate a scannable visit pass slip.
+          </p>
+          <Link
+            to="/student/book"
+            className="inline-block mt-4 px-4 py-2 rounded-lg bg-[#091426] text-white text-xs font-semibold"
+          >
+            Go to Check-In
+          </Link>
+        </div>
+      </StudentLayout>
+    );
+  }
+
+  const isOpen = booking.status === 'Checked-in';
+  const isBusy = saving && savingId === booking.id;
 
   const handleCopyRef = async () => {
     try {
@@ -77,65 +129,55 @@ export const BookingConfirmationPage: React.FC = () => {
 
   const handleDownloadSlip = () => {
     const lines = [
-      'INNOLAB — SEAT CONFIRMATION SLIP',
-      '================================',
-      `Booking Reference : ${booking.refCode}`,
+      'INNOLAB — ATTENDANCE PASS SLIP',
+      '==============================',
+      `Log Reference     : ${booking.refCode}`,
+      `Log UUID          : ${booking.id}`,
       `Student           : ${booking.studentName}`,
-      `Roll Number       : ${booking.studentRoll}`,
-      `Lab Section       : ${booking.sectionName} · Seat ${booking.seatNumber}`,
+      `Email             : ${booking.studentEmail}`,
+      `Phone             : ${booking.studentPhone}`,
       `Date              : ${booking.displayDate}`,
-      `Time Slot         : ${booking.slotLabel}`,
-      `Purpose of Visit  : ${booking.reason}`,
-    ];
-    if (booking.requestedEquipment && booking.requestedEquipment.length > 0) {
-      lines.push(`Equipment Needed  : ${booking.requestedEquipment.join(', ')}`);
-    }
-    if (booking.teammates) {
-      lines.push(`Teammates         : ${booking.teammates.toUpperCase()}`);
-    }
-    lines.push(
+      `Check-in (IST)    : ${booking.checkInIst} IST`,
+      `Check-out (IST)   : ${booking.checkOutIst ? `${booking.checkOutIst} IST` : 'Active (Open Visit)'}`,
+      `Duration          : ${booking.durationLabel}`,
+      `Purpose of Visit  : ${booking.purpose}`,
       `Status            : ${booking.status}`,
-      '',
-      `Check in via GPS within ${settings.checkInWindowMinutes} minutes of your slot start.`
-    );
+    ];
 
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${booking.refCode}-confirmation.txt`;
+    link.download = `${booking.refCode}-attendance-slip.txt`;
     link.click();
     URL.revokeObjectURL(url);
-    showToast('Slip downloaded', 'success', `${booking.refCode}-confirmation.txt`);
+    showToast('Slip downloaded', 'success', `${booking.refCode}-attendance-slip.txt`);
   };
 
   const handleDownloadCalendar = () => {
-    const slot = timeSlots.find((s) => s.id === booking.slotId);
-    const startHHMM = (slot?.startTime || '09:00').replace(':', '');
-    const endHHMM = (slot?.endTime || '11:00').replace(':', '');
-    const dateCompact = booking.date.replace(/-/g, '');
+    const start = parseUtcTimestamp(booking.checkInIso) || new Date();
+    const end =
+      parseUtcTimestamp(booking.checkOutIso) ||
+      new Date(start.getTime() + 2 * 60 * 60 * 1000);
+
     const descParts = [
       `Reference: ${booking.refCode}`,
-      `Seat: ${booking.seatNumber}`,
-      `Purpose: ${booking.reason}`,
+      `Student: ${booking.studentName} (${booking.studentEmail})`,
+      `Purpose: ${booking.purpose}`,
+      `Check-in: ${booking.checkInIst} IST`,
+      `Check-out: ${booking.checkOutIst ? `${booking.checkOutIst} IST` : 'Open'}`,
     ];
-    if (booking.requestedEquipment?.length) {
-      descParts.push(`Equipment: ${booking.requestedEquipment.join(', ')}`);
-    }
-    if (booking.teammates) {
-      descParts.push(`Teammates: ${booking.teammates.toUpperCase()}`);
-    }
 
     const ics = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//InnoLab//Seat Booking//EN',
+      'PRODID:-//InnoLab//Attendance Log//EN',
       'BEGIN:VEVENT',
-      `UID:${booking.refCode}@innolab.edu`,
-      `DTSTART:${dateCompact}T${startHHMM}00`,
-      `DTEND:${dateCompact}T${endHHMM}00`,
-      `SUMMARY:${escapeIcsText(`${settings.labName}: ${booking.sectionName} (Seat ${booking.seatNumber})`)}`,
-      `LOCATION:${escapeIcsText(`${booking.sectionName}, ${settings.institutionName}`)}`,
+      `UID:${booking.id}@innolab.edu`,
+      `DTSTART:${toIcsUtc(start)}`,
+      `DTEND:${toIcsUtc(end)}`,
+      `SUMMARY:${escapeIcsText(`${settings.labName}: ${booking.studentName}`)}`,
+      `LOCATION:${escapeIcsText(settings.institutionName)}`,
       `DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`,
       'END:VEVENT',
       'END:VCALENDAR',
@@ -145,16 +187,24 @@ export const BookingConfirmationPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${booking.refCode}-session.ics`;
+    link.download = `${booking.refCode}-visit.ics`;
     link.click();
     URL.revokeObjectURL(url);
-    showToast('Calendar invite exported', 'success', `${booking.refCode}-session.ics`);
+    showToast('Calendar invite exported', 'success', `${booking.refCode}-visit.ics`);
+  };
+
+  const handleCheckOut = async () => {
+    setError(null);
+    const res = await checkOutByLogId(booking.id);
+    if (!res.ok) {
+      setError(res.error || 'Could not check out visit.');
+    }
   };
 
   return (
     <StudentLayout
       headerVariant="back"
-      backTitle="Seat Pass Confirmation"
+      backTitle="Attendance Pass Slip"
       backSubtitle={`Reference ${booking.refCode}`}
       backTo="/student/bookings"
     >
@@ -162,33 +212,48 @@ export const BookingConfirmationPage: React.FC = () => {
         <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
           <div className="flex items-start justify-between gap-4 pb-6 border-b border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+              <div
+                className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                  isOpen
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
                 <CheckCircle2 className="w-5 h-5" />
               </div>
               <div>
                 <h1 className="text-xl font-bold text-[#091426] tracking-tight">
-                  Seat Confirmed
+                  {isOpen ? 'Checked In' : 'Visit Completed'}
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Check in via GPS within {settings.checkInWindowMinutes} minutes of slot
-                  start
+                  Saved permanently in Supabase · Displayed in IST (12-hour)
                 </p>
               </div>
             </div>
             <StatusBadge status={booking.status} />
           </div>
 
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-700"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <span>{error}</span>
+            </div>
+          )}
+
           <div className="py-5 border-b border-slate-100 flex items-center justify-between gap-4">
             <div className="min-w-0 space-y-2.5">
               <div>
-                <p className="text-xs font-medium text-slate-500">Booking Reference</p>
+                <p className="text-xs font-medium text-slate-500">Log Reference</p>
                 <div className="flex items-center gap-2 mt-0.5">
                   <p className="text-xl sm:text-2xl font-bold font-mono text-[#091426] tabular-nums">
                     {booking.refCode}
                   </p>
                   <button
                     type="button"
-                    onClick={handleCopyRef}
+                    onClick={() => void handleCopyRef()}
                     title="Copy reference code"
                     className="no-print inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 transition-colors"
                   >
@@ -207,9 +272,9 @@ export const BookingConfirmationPage: React.FC = () => {
                 </div>
               </div>
               <div>
-                <p className="text-xs font-medium text-slate-500">Assigned Seat</p>
+                <p className="text-xs font-medium text-slate-500">Check-in Time (IST)</p>
                 <p className="text-lg font-bold font-mono text-teal-700 tabular-nums">
-                  {booking.seatNumber}
+                  {booking.checkInIst} IST
                 </p>
               </div>
             </div>
@@ -247,15 +312,15 @@ export const BookingConfirmationPage: React.FC = () => {
               </dd>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
-              <dt className="text-slate-500 shrink-0">Roll Number</dt>
-              <dd className="font-mono font-semibold text-[#091426]">
-                {booking.studentRoll}
+              <dt className="text-slate-500 shrink-0">Email</dt>
+              <dd className="font-mono text-xs text-[#091426] truncate">
+                {booking.studentEmail}
               </dd>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
-              <dt className="text-slate-500 shrink-0">Engineering Bay</dt>
-              <dd className="font-semibold text-[#091426] text-right">
-                {booking.sectionName}
+              <dt className="text-slate-500 shrink-0">Phone</dt>
+              <dd className="font-mono font-semibold text-[#091426]">
+                {booking.studentPhone}
               </dd>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
@@ -265,44 +330,60 @@ export const BookingConfirmationPage: React.FC = () => {
               </dd>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
-              <dt className="text-slate-500 shrink-0">Time Slot</dt>
+              <dt className="text-slate-500 shrink-0">Check-in (IST)</dt>
+              <dd className="font-mono font-semibold text-emerald-700 tabular-nums">
+                {booking.checkInIst} IST
+              </dd>
+            </div>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-slate-500 shrink-0">Check-out (IST)</dt>
               <dd className="font-mono font-semibold text-[#091426] tabular-nums">
-                {booking.slotLabel}
+                {booking.checkOutIst ? `${booking.checkOutIst} IST` : 'Active (Open Visit)'}
+              </dd>
+            </div>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-slate-500 shrink-0">Duration</dt>
+              <dd className="font-mono text-[#091426] tabular-nums">
+                {booking.durationLabel}
               </dd>
             </div>
             <div className="py-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
               <dt className="text-slate-500 shrink-0">Purpose of Visit</dt>
               <dd className="font-semibold text-[#091426] sm:text-right break-words">
-                {booking.reason}
+                {booking.purpose}
               </dd>
             </div>
-            {booking.requestedEquipment && booking.requestedEquipment.length > 0 && (
-              <div className="py-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
-                <dt className="text-slate-500 shrink-0">Equipment Needed</dt>
-                <dd className="font-medium text-[#091426] sm:text-right leading-relaxed">
-                  {booking.requestedEquipment.join(' · ')}
-                </dd>
-              </div>
-            )}
-            {booking.teammates && (
-              <div className="py-3 flex items-center justify-between gap-4">
-                <dt className="text-slate-500 shrink-0">Teammates</dt>
-                <dd className="font-mono font-medium text-[#091426] text-right">
-                  {booking.teammates.toUpperCase()}
-                </dd>
-              </div>
-            )}
           </dl>
 
           <div className="no-print mt-6 pt-5 border-t border-slate-100 space-y-2.5">
-            <button
-              type="button"
-              onClick={() => navigate(`/student/check-in/${booking.id}`)}
-              className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-            >
-              <Crosshair className="w-4 h-4 text-teal-400" />
-              <span>Proceed to GPS Check-in</span>
-            </button>
+            {isOpen ? (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleCheckOut()}
+                className="w-full py-3 px-4 rounded-lg bg-[#E1524B] hover:bg-[#c8413a] disabled:bg-slate-300 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                {isBusy ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving Check-Out…</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="w-4 h-4" />
+                    <span>Check Out Now (Same Row)</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/incharge/schedule')}
+                className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] text-white text-xs sm:text-sm font-semibold transition-colors"
+              >
+                View in Daily Sheet →
+              </button>
+            )}
 
             <div className="grid grid-cols-3 gap-2">
               <button

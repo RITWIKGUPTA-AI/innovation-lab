@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import { motion, useMotionValue, useSpring, useReducedMotion } from 'motion/react';
 import { Eye, EyeOff, FlaskConical } from 'lucide-react';
 import { BrandMark } from '../common/BrandMark';
-import { AUTH_BG_IMAGE } from '../../data/mockData';
+import { AUTH_BG_IMAGE } from '../../lib/labConfig';
 
 interface AuthBackdropLayoutProps {
   activeRoute: 'login' | 'register' | 'admin';
-  topAction: { label: string; to: string; variant?: 'primary' | 'secondary' };
+  topAction?: { label: string; to: string; variant?: 'primary' | 'secondary' };
+  showNav?: boolean;
   leftContent: React.ReactNode;
   children: React.ReactNode;
 }
@@ -23,6 +24,7 @@ const FLOATING_NODES = [
 export const AuthBackdropLayout: React.FC<AuthBackdropLayoutProps> = ({
   activeRoute,
   topAction,
+  showNav = false,
   leftContent,
   children,
 }) => {
@@ -151,57 +153,95 @@ export const AuthBackdropLayout: React.FC<AuthBackdropLayoutProps> = ({
         />
       </div>
 
-      {/* 3-Zone Top Navigation Bar */}
+      {/* Top Navigation Bar */}
       <header className="relative z-20 bg-[#091426]/55 backdrop-blur-md border-b border-white/15 sticky top-0">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
-          <Link to="/login" className="shrink-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-6">
+          <Link to={showNav ? '/student/dashboard' : '/login'} className="shrink-0">
             <BrandMark tone="light" />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-200">
-            <Link
-              to="/login"
-              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
-                activeRoute === 'login'
-                  ? 'text-white font-semibold underline underline-offset-8 decoration-2 decoration-teal-400'
-                  : 'hover:text-white hover:underline underline-offset-8 decoration-white/40'
-              }`}
+          {showNav ? (
+            <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-200">
+              <Link
+                to="/student/dashboard"
+                className="py-1 transition-colors whitespace-nowrap shrink-0 hover:text-white hover:underline underline-offset-8 decoration-white/40"
+              >
+                Check-In Desk
+              </Link>
+              <Link
+                to="/register"
+                className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                  activeRoute === 'register'
+                    ? 'text-white font-semibold underline underline-offset-8 decoration-2 decoration-teal-400'
+                    : 'hover:text-white hover:underline underline-offset-8 decoration-white/40'
+                }`}
+              >
+                Register Student
+              </Link>
+              <Link
+                to="/incharge/schedule"
+                className="py-1 transition-colors whitespace-nowrap shrink-0 hover:text-white hover:underline underline-offset-8 decoration-white/40"
+              >
+                Daily Sheet
+              </Link>
+              <Link
+                to="/admin/students"
+                className="py-1 transition-colors whitespace-nowrap shrink-0 hover:text-white hover:underline underline-offset-8 decoration-white/40"
+              >
+                Students List
+              </Link>
+            </nav>
+          ) : (
+            <nav
+              aria-label="Portal access"
+              className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-200"
             >
-              Student Login
-            </Link>
-            <Link
-              to="/register"
-              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
-                activeRoute === 'register'
-                  ? 'text-white font-semibold underline underline-offset-8 decoration-2 decoration-teal-400'
-                  : 'hover:text-white hover:underline underline-offset-8 decoration-white/40'
-              }`}
-            >
-              Registration
-            </Link>
-            <Link
-              to="/admin/login"
-              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
-                activeRoute === 'admin'
-                  ? 'text-white font-semibold underline underline-offset-8 decoration-2 decoration-teal-400'
-                  : 'hover:text-white hover:underline underline-offset-8 decoration-white/40'
-              }`}
-            >
-              Staff &amp; Admin
-            </Link>
-          </nav>
+              <Link
+                to="/login"
+                className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                  activeRoute === 'login'
+                    ? 'text-white font-semibold underline underline-offset-8 decoration-2 decoration-teal-400'
+                    : 'hover:text-white hover:underline underline-offset-8 decoration-white/40'
+                }`}
+              >
+                Student Login
+              </Link>
+              <Link
+                to="/register"
+                className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                  activeRoute === 'register'
+                    ? 'text-white font-semibold underline underline-offset-8 decoration-2 decoration-teal-400'
+                    : 'hover:text-white hover:underline underline-offset-8 decoration-white/40'
+                }`}
+              >
+                Student Registration
+              </Link>
+              <Link
+                to="/admin/login"
+                className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                  activeRoute === 'admin'
+                    ? 'text-white font-semibold underline underline-offset-8 decoration-2 decoration-teal-400'
+                    : 'hover:text-white hover:underline underline-offset-8 decoration-white/40'
+                }`}
+              >
+                Staff &amp; Admin
+              </Link>
+            </nav>
+          )}
 
           <div className="flex items-center shrink-0">
-            <Link
-              to={topAction.to}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                topAction.variant === 'secondary'
-                  ? 'border border-white/30 bg-white/10 hover:bg-white/20 text-white'
-                  : 'bg-teal-500 hover:bg-teal-400 text-[#091426]'
-              }`}
-            >
-              {topAction.label}
-            </Link>
+            {topAction && (
+              <Link
+                to={topAction.to}
+                className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  topAction.variant === 'secondary'
+                    ? 'border border-white/30 bg-white/10 hover:bg-white/20 text-white'
+                    : 'bg-teal-500 hover:bg-teal-400 text-[#091426]'
+                }`}
+              >
+                {topAction.label}
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -243,7 +283,7 @@ export const AuthBackdropLayout: React.FC<AuthBackdropLayoutProps> = ({
       {/* Quiet Bottom Footer with Lab Photo Preview Toggle */}
       <footer className="relative z-20 max-w-7xl w-full mx-auto px-4 sm:px-8 pb-5 pt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300/90">
         <p className="whitespace-nowrap">
-          Innovation Lab · Vedam, Gurugram · Seat Booking &amp; GPS Verification
+          Innovation Lab · Vedam, Gurugram · Attendance &amp; Check-In Management
         </p>
         <button
           type="button"

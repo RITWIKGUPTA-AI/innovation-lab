@@ -1,60 +1,78 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { X, PlusCircle, RotateCw } from 'lucide-react';
+import {
+  X,
+  PlusCircle,
+  RotateCw,
+  LogOut,
+  Loader2,
+  AlertCircle,
+  Pencil,
+} from 'lucide-react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
 import { Booking } from '../../types/lab';
-import { getTodayIsoDate } from '../../utils/dates';
 
 export const MyBookingsPage: React.FC = () => {
   const navigate = useNavigate();
   const {
+    students,
     currentStudent,
+    setCurrentStudentId,
     bookings,
-    timeSlots,
-    cancelBooking,
-    rescheduleBooking,
+    checkOutByLogId,
+    updateLogPurpose,
+    saving,
+    savingId,
+    dataError,
+    isStaffAuthenticated,
   } = useLab();
 
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
-  const [changingBooking, setChangingBooking] = useState<Booking | null>(null);
-  const [newDate, setNewDate] = useState(() => getTodayIsoDate());
-  const [newSlotId, setNewSlotId] = useState('slot-2');
-  const [newReason, setNewReason] = useState('');
-  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  const [scope, setScope] = useState<'selected' | 'all'>('selected');
+  const [activeTab, setActiveTab] = useState<'open' | 'completed'>('open');
+  const [editingLog, setEditingLog] = useState<Booking | null>(null);
+  const [newPurpose, setNewPurpose] = useState('');
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const studentBookings = bookings.filter(
-    (b) => b.studentRoll === currentStudent.rollNumber
-  );
+  const scopedBookings =
+    scope === 'all' || !currentStudent
+      ? bookings
+      : bookings.filter((b) => b.studentId === currentStudent.id);
 
-  const upcomingList = studentBookings.filter(
-    (b) => b.status === 'Booked' || b.status === 'Manual Pending'
-  );
-  const pastList = studentBookings.filter(
-    (b) => b.status !== 'Booked' && b.status !== 'Manual Pending'
-  );
+  const openList = scopedBookings.filter((b) => b.status === 'Checked-in');
+  const completedList = scopedBookings.filter((b) => b.status === 'Checked-out');
+  const displayedList = activeTab === 'open' ? openList : completedList;
 
-  const displayedList = activeTab === 'upcoming' ? upcomingList : pastList;
-
-  const openChangeModal = (booking: Booking) => {
-    setChangingBooking(booking);
-    setNewDate(booking.date);
-    setNewSlotId(booking.slotId);
-    setNewReason(booking.reason);
+  const openEditModal = (booking: Booking) => {
+    setEditingLog(booking);
+    setNewPurpose(booking.purpose);
+    setModalError(null);
   };
 
-  const confirmChangeSlot = (e: React.FormEvent) => {
+  const confirmEditPurpose = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!changingBooking || newReason.trim().length < 5) return;
-    rescheduleBooking(changingBooking.id, newDate, newSlotId, newReason.trim());
-    setChangingBooking(null);
+    if (!editingLog) return;
+    setModalError(null);
+    if (newPurpose.trim().length < 3) {
+      setModalError('Purpose of visit must be at least 3 characters.');
+      return;
+    }
+    const res = await updateLogPurpose(editingLog.id, newPurpose.trim());
+    if (!res.ok) {
+      setModalError(res.error || 'Could not update purpose.');
+      return;
+    }
+    setEditingLog(null);
   };
 
-  const confirmCancel = () => {
-    if (!cancelTarget) return;
-    cancelBooking(cancelTarget.id);
-    setCancelTarget(null);
+  const handleCheckOut = async (booking: Booking) => {
+    setActionError(null);
+    const res = await checkOutByLogId(booking.id);
+    if (!res.ok) {
+      setActionError(res.error || 'Failed to check out visit.');
+    }
   };
 
   return (
@@ -64,10 +82,11 @@ export const MyBookingsPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-[#091426] tracking-tight">
-              My Bookings
+              Visit History
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Manage upcoming seat reservations, change time slots, or view past visits
+              Permanent <code className="font-mono">attendance_logs</code> from Supabase
+              displayed in IST (12-hour format)
             </p>
           </div>
           <Link
@@ -75,60 +94,97 @@ export const MyBookingsPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#091426] hover:bg-[#162442] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
             <PlusCircle className="w-3.5 h-3.5" />
-            <span>New Reservation</span>
+            <span>New Check-In</span>
           </Link>
         </div>
 
-        {/* Segmented Control */}
-        <div className="grid grid-cols-2 p-1 bg-slate-200/70 rounded-lg max-w-sm">
-          <button
-            type="button"
-            onClick={() => setActiveTab('upcoming')}
-            className={`py-2 px-3 rounded-md text-xs font-semibold transition-all tabular-nums whitespace-nowrap ${
-              activeTab === 'upcoming'
-                ? 'bg-white text-[#091426] shadow-xs'
-                : 'text-slate-600 hover:text-[#091426]'
-            }`}
+        {(dataError || actionError) && (
+          <div
+            role="alert"
+            className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700"
           >
-            Upcoming ({upcomingList.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('past')}
-            className={`py-2 px-3 rounded-md text-xs font-semibold transition-all tabular-nums whitespace-nowrap ${
-              activeTab === 'past'
-                ? 'bg-white text-[#091426] shadow-xs'
-                : 'text-slate-600 hover:text-[#091426]'
-            }`}
-          >
-            Past ({pastList.length})
-          </button>
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+            <span>{actionError || dataError}</span>
+          </div>
+        )}
+
+        {/* Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="grid grid-cols-2 p-1 bg-slate-200/70 rounded-lg min-w-[260px]">
+            <button
+              type="button"
+              onClick={() => setActiveTab('open')}
+              className={`py-2 px-3 rounded-md text-xs font-semibold transition-all tabular-nums whitespace-nowrap ${
+                activeTab === 'open'
+                  ? 'bg-white text-[#091426] shadow-xs'
+                  : 'text-slate-600 hover:text-[#091426]'
+              }`}
+            >
+              Open Visits ({openList.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('completed')}
+              className={`py-2 px-3 rounded-md text-xs font-semibold transition-all tabular-nums whitespace-nowrap ${
+                activeTab === 'completed'
+                  ? 'bg-white text-[#091426] shadow-xs'
+                  : 'text-slate-600 hover:text-[#091426]'
+              }`}
+            >
+              Completed ({completedList.length})
+            </button>
+          </div>
+
+          {isStaffAuthenticated && (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={scope === 'all' ? '__all__' : currentStudent?.id || '__all__'}
+                onChange={(e) => {
+                  if (e.target.value === '__all__') {
+                    setScope('all');
+                  } else {
+                    setScope('selected');
+                    setCurrentStudentId(e.target.value);
+                  }
+                }}
+                className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#091426]"
+              >
+                <option value="__all__">All Students ({bookings.length})</option>
+                {students.map((stu) => (
+                  <option key={stu.id} value={stu.id}>
+                    {stu.name} ({stu.totalBookings})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
-        {/* Bookings List */}
+        {/* Visits List */}
         {displayedList.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-            <p className="text-sm font-bold text-[#091426]">No {activeTab} bookings</p>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              {activeTab === 'upcoming'
-                ? 'Book a seat in Robotics, Drone, or AI bays to see it here.'
-                : 'Completed, cancelled, or missed bookings appear here.'}
+            <p className="text-sm font-bold text-[#091426]">
+              No {activeTab === 'open' ? 'open visits' : 'completed visits'}
             </p>
-            {activeTab === 'upcoming' && (
+            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+              {activeTab === 'open'
+                ? 'When a student checks into the Innovation Lab, their active visit appears here until checked out.'
+                : 'Checked-out visits with both check-in and check-out IST times appear here.'}
+            </p>
+            {activeTab === 'open' && (
               <Link
                 to="/student/book"
                 className="inline-block mt-4 px-4 py-2 rounded-lg bg-[#091426] text-white text-xs font-semibold"
               >
-                Book a Seat
+                Start a Check-In
               </Link>
             )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {displayedList.map((booking, index) => {
-              const isUpcoming =
-                booking.status === 'Booked' || booking.status === 'Manual Pending';
-              const showPrimaryCheckIn = isUpcoming && index === 0;
+            {displayedList.map((booking) => {
+              const isOpen = booking.status === 'Checked-in';
+              const rowBusy = saving && savingId === booking.id;
 
               return (
                 <div
@@ -137,62 +193,70 @@ export const MyBookingsPage: React.FC = () => {
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h2 className="text-base font-bold text-[#091426]">
-                          {booking.sectionName}
+                      <div className="min-w-0">
+                        <h2 className="text-base font-bold text-[#091426] truncate">
+                          {booking.studentName}
                         </h2>
-                        <p className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
-                          {booking.refCode} · Seat {booking.seatNumber}
+                        <p className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums truncate">
+                          {booking.refCode} · {booking.studentPhone}
                         </p>
                       </div>
                       <StatusBadge status={booking.status} />
                     </div>
 
-                    <p className="text-xs font-mono text-slate-700 mt-3 tabular-nums">
-                      {booking.displayDate} · {booking.slotLabel}
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-700 tabular-nums">
+                      <span>{booking.displayDate}</span>
+                      <span className="text-emerald-700 font-semibold">
+                        In: {booking.checkInIst} IST
+                      </span>
+                      <span>
+                        Out:{' '}
+                        {booking.checkOutIst ? `${booking.checkOutIst} IST` : 'Active'}
+                      </span>
+                      <span className="text-slate-500">({booking.durationLabel})</span>
+                    </div>
+
+                    <p className="text-xs text-slate-600 mt-2 leading-relaxed break-words">
+                      {booking.purpose}
                     </p>
-                    <p className="text-xs text-slate-600 mt-1.5 leading-relaxed break-words">
-                      {booking.reason}
-                    </p>
-                    {booking.requestedEquipment && booking.requestedEquipment.length > 0 && (
-                      <p className="text-[11px] text-teal-700 mt-1.5 truncate">
-                        Equipment: {booking.requestedEquipment.join(' · ')}
-                      </p>
-                    )}
-                    {booking.teammates && (
-                      <p className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
-                        With: {booking.teammates.toUpperCase()}
-                      </p>
-                    )}
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
-                    {isUpcoming ? (
+                    {isOpen ? (
                       <>
-                        {showPrimaryCheckIn && (
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/student/check-in/${booking.id}`)}
-                            className="flex-1 py-2 px-3 rounded-lg bg-[#091426] hover:bg-[#162442] text-white text-xs font-semibold transition-colors whitespace-nowrap"
-                          >
-                            GPS Check-in
-                          </button>
-                        )}
                         <button
                           type="button"
-                          onClick={() => openChangeModal(booking)}
-                          className={`${
-                            showPrimaryCheckIn ? '' : 'flex-1'
-                          } px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#091426] transition-colors whitespace-nowrap`}
+                          disabled={rowBusy}
+                          onClick={() => void handleCheckOut(booking)}
+                          className="flex-1 py-2 px-3 rounded-lg bg-[#E1524B] hover:bg-[#c8413a] disabled:bg-slate-300 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                         >
-                          Change Slot
+                          {rowBusy ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Checking Out…</span>
+                            </>
+                          ) : (
+                            <>
+                              <LogOut className="w-3.5 h-3.5" />
+                              <span>Check Out</span>
+                            </>
+                          )}
                         </button>
                         <button
                           type="button"
-                          onClick={() => setCancelTarget(booking)}
-                          className="px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 transition-colors whitespace-nowrap"
+                          disabled={rowBusy}
+                          onClick={() => openEditModal(booking)}
+                          className="px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#091426] inline-flex items-center gap-1 whitespace-nowrap"
                         >
-                          Cancel
+                          <Pencil className="w-3 h-3" />
+                          <span>Purpose</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/student/confirmation/${booking.id}`)}
+                          className="px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#091426] whitespace-nowrap"
+                        >
+                          Slip
                         </button>
                       </>
                     ) : (
@@ -204,20 +268,29 @@ export const MyBookingsPage: React.FC = () => {
                         >
                           View Slip →
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const params = new URLSearchParams({
-                              section: booking.sectionId,
-                              reason: booking.reason,
-                            });
-                            navigate(`/student/book?${params.toString()}`);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-teal-700 transition-colors whitespace-nowrap"
-                        >
-                          <RotateCw className="w-3 h-3" />
-                          <span>Book Again</span>
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(booking)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-600"
+                          >
+                            Edit Purpose
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCurrentStudentId(booking.studentId);
+                              const params = new URLSearchParams({
+                                reason: booking.purpose,
+                              });
+                              navigate(`/student/book?${params.toString()}`);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-teal-700 transition-colors whitespace-nowrap"
+                          >
+                            <RotateCw className="w-3 h-3" />
+                            <span>Check In Again</span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -228,133 +301,71 @@ export const MyBookingsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Change Slot Modal */}
-      {changingBooking && (
+      {/* Edit Purpose Modal */}
+      {editingLog && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 shadow-xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-[#091426]">Change Booking Slot</h3>
+              <h3 className="text-base font-bold text-[#091426]">Update Purpose of Visit</h3>
               <button
                 type="button"
-                onClick={() => setChangingBooking(null)}
+                onClick={() => setEditingLog(null)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={confirmChangeSlot} className="mt-4 space-y-4">
+            <form onSubmit={confirmEditPurpose} className="mt-4 space-y-4">
               <p className="text-xs text-slate-500">
-                Updating{' '}
-                <span className="font-mono font-semibold text-[#091426]">
-                  {changingBooking.refCode}
-                </span>{' '}
-                ({changingBooking.sectionName})
+                Updating <strong className="text-[#091426]">{editingLog.studentName}</strong> ·{' '}
+                <span className="font-mono">{editingLog.displayDate}</span> ({editingLog.checkInIst} IST)
               </p>
-              <div>
-                <label className="block text-xs font-semibold text-[#091426] mb-1">
-                  New Date
-                </label>
-                <input
-                  type="date"
-                  min={getTodayIsoDate()}
-                  value={newDate}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono focus:outline-none focus:border-teal-600"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#091426] mb-1">
-                  New Time Slot
-                </label>
-                <select
-                  value={newSlotId}
-                  onChange={(e) => setNewSlotId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:border-teal-600"
-                >
-                  {timeSlots
-                    .filter((t) => t.enabled)
-                    .map((slot) => (
-                      <option key={slot.id} value={slot.id}>
-                        {slot.label}
-                      </option>
-                    ))}
-                </select>
-              </div>
+
+              {modalError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                  {modalError}
+                </div>
+              )}
+
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-semibold text-[#091426]">
                     Purpose of Visit
                   </label>
                   <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                    {newReason.length}/200
+                    {newPurpose.length}/250
                   </span>
                 </div>
                 <textarea
                   rows={3}
-                  maxLength={200}
-                  value={newReason}
-                  onChange={(e) => setNewReason(e.target.value)}
-                  placeholder="Write your updated purpose of visit..."
+                  maxLength={250}
+                  value={newPurpose}
+                  onChange={(e) => setNewPurpose(e.target.value)}
+                  disabled={saving}
                   required
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm text-[#091426] focus:outline-none focus:border-teal-600"
                 />
-                {newReason.trim().length > 0 && newReason.trim().length < 5 && (
-                  <p className="text-[11px] text-[#E1524B] mt-1">
-                    Enter at least 5 characters.
-                  </p>
-                )}
               </div>
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setChangingBooking(null)}
+                  onClick={() => setEditingLog(null)}
+                  disabled={saving}
                   className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                 >
-                  Keep Current
+                  Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={newReason.trim().length < 5}
-                  className="px-4 py-2 rounded-lg bg-[#091426] hover:bg-[#132544] disabled:bg-slate-300 text-white text-xs font-semibold transition-colors"
+                  disabled={saving || newPurpose.trim().length < 3}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#091426] hover:bg-[#132544] disabled:bg-slate-300 text-white text-xs font-semibold transition-colors"
                 >
-                  Save Changes
+                  {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{saving ? 'Saving…' : 'Save Purpose'}</span>
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Cancel Confirmation Modal */}
-      {cancelTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-sm w-full p-5 shadow-xl">
-            <h3 className="text-base font-bold text-[#091426]">Cancel Seat Booking?</h3>
-            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Are you sure you want to cancel{' '}
-              <span className="font-mono font-semibold text-[#091426]">
-                {cancelTarget.refCode}
-              </span>{' '}
-              for {cancelTarget.sectionName} on {cancelTarget.displayDate}?
-            </p>
-            <div className="flex items-center justify-end gap-2 mt-5">
-              <button
-                type="button"
-                onClick={() => setCancelTarget(null)}
-                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600"
-              >
-                Keep Booking
-              </button>
-              <button
-                type="button"
-                onClick={confirmCancel}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
-              >
-                Cancel Booking
-              </button>
-            </div>
           </div>
         </div>
       )}
