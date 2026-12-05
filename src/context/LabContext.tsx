@@ -4,27 +4,35 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
   DbAttendanceLog,
   DbDailySheetRow,
   DbStudent,
+  checkInCurrentStudentAccount,
   checkInStudent,
+  checkOutCurrentStudentAccount,
   checkOutLogById,
   checkOutStudent,
   fetchAttendanceLogs,
-  fetchAttendanceLogsForStudent,
+  fetchCurrentStudentAccount,
   fetchDailySheet,
-  fetchStudentById,
   fetchStudents,
-  findStudentByCredentials,
   getCurrentSession,
+  loginStudentAccount,
+  logoutStudentAccount,
   onAuthSessionChange,
+  registerStudentAccount,
   registerStudentRecord,
+  registerStudentWithStaffPermission,
   signInWithEmail,
   signOutUser,
+  syncAppStudentsToSupabase,
   updateAttendancePurpose,
+  updateCurrentStudentAccount,
+  updateCurrentStudentLogPurpose,
   updateStudentRecord,
 } from '../lib/db';
 import {
@@ -58,6 +66,8 @@ interface ActionResult<T = undefined> {
   ok: boolean;
   error?: string;
   data?: T;
+  permissionDenied?: boolean;
+  savedWithoutReadback?: boolean;
 }
 
 interface LabContextValue {
@@ -110,7 +120,16 @@ interface LabContextValue {
     name: string;
     email: string;
     phone: string;
+    password?: string;
   }) => Promise<ActionResult<DbStudent>>;
+  registerStudentWithPermission: (payload: {
+    name: string;
+    email: string;
+    phone: string;
+    staffEmail: string;
+    staffPassword: string;
+    keepStaffSignedIn: boolean;
+  }) => Promise<ActionResult<{ student: DbStudent; keptStaffSession: boolean }>>;
   updateStudentProfile: (
     studentId: string,
     payload: { name: string; email: string; phone: string }
@@ -200,6 +219,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState<boolean>(false);
+  const suppressAuthFlashRef = useRef<boolean>(false);
 
   // Raw DB state
   const [dbStudents, setDbStudents] = useState<DbStudent[]>([]);
@@ -265,7 +285,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  // Re-fetch scoped or full data from Supabase depending on active session
+  // Re-fetch scoped or full data depending on active session
   const refreshAllData = useCallback(
     async (overrideDate?: string, overrideStudentId?: string) => {
       if (authUser) {
@@ -274,6 +294,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDataError(null);
         setDailySheetLoading(true);
         setDailySheetError(null);
+
+        // Push any app-registered students & visits into Supabase PostgreSQL first
+        await syncAppStudentsToSupabase();
 
         const [studentsRes, logsRes, sheetRes] = await Promise.all([
           fetchStudents(),
@@ -324,29 +347,15 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setDataLoading(true);
       setDataError(null);
 
-      const [studentRes, logsRes] = await Promise.all([
-        fetchStudentById(activeStuId),
-        fetchAttendanceLogsForStudent(activeStuId),
-      ]);
-
-      const errors: string[] = [];
-      if (studentRes.error) {
-        errors.push(studentRes.error);
-      } else if (studentRes.data) {
-        setDbStudents([studentRes.data]);
-        setCurrentStudentId(studentRes.data.id);
-      }
-
-      if (logsRes.error) {
-        errors.push(logsRes.error);
+      const meRes = await fetchCurrentStudentAccount();
+      if (meRes.error || !meRes.data) {
+        setDataError(meRes.error || 'Could not load your student account.');
       } else {
-        const logs = logsRes.data ?? [];
+        setDbStudents([meRes.data.student]);
+        setCurrentStudentId(meRes.data.student.id);
+        const logs = meRes.data.logs ?? [];
         setAttendanceLogs(logs);
         setLastCreatedLogId((prev) => prev || logs[0]?.id || null);
-      }
-
-      if (errors.length > 0) {
-        setDataError(errors.join(' '));
       }
       setDataLoading(false);
     },
@@ -372,7 +381,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     })();
 
     const unsubscribe = onAuthSessionChange((_session, user) => {
-      if (!active) return;
+      if (!active || suppressAuthFlashRef.current) return;
       setAuthUser(buildAuthProfile(user));
       setAuthLoading(false);
       if (user) {
@@ -432,28 +441,20 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const studentSignIn: LabContextValue['studentSignIn'] = useCallback(
-    async (email, phone) => {
+    async (email, password) => {
       setAuthError(null);
-      const res = await findStudentByCredentials(email, phone);
+      const res = await loginStudentAccount(email, password);
       if (res.error || !res.data) {
-        const msg = res.error || 'Unable to sign in as student.';
+        const msg = res.error || 'Invalid email or password.';
         return { ok: false, error: msg };
       }
-      const student = res.data;
+      const { student, logs } = res.data;
       setStudentSessionId(student.id);
       setDbStudents([student]);
       setCurrentStudentId(student.id);
       setDataError(null);
-
-      const logsRes = await fetchAttendanceLogsForStudent(student.id);
-      if (logsRes.error) {
-        setDataError(logsRes.error);
-        setAttendanceLogs([]);
-      } else {
-        const logs = logsRes.data ?? [];
-        setAttendanceLogs(logs);
-        setLastCreatedLogId(logs[0]?.id ?? null);
-      }
+      setAttendanceLogs(logs);
+      setLastCreatedLogId(logs[0]?.id ?? null);
       return { ok: true, data: student };
     },
     []
@@ -469,6 +470,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: false, error: res.error };
       }
     }
+    if (studentSessionId) {
+      await logoutStudentAccount();
+    }
     setSigningOut(false);
     setAuthUser(null);
     setStudentSessionId(null);
@@ -481,7 +485,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLastCreatedLogId(null);
     showToast('Signed out', 'info', 'You have been signed out safely.');
     return { ok: true };
-  }, [authUser, showToast]);
+  }, [authUser, studentSessionId, showToast]);
 
   // Enriched students list with visit counts & open visit state
   const students: Student[] = useMemo(() => {
@@ -602,11 +606,36 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, [rawSections, openVisits]);
 
-  // DB Mutation: Register student -> insert into `students`, then read back
+  // DB Mutation: Register student (staff writes straight to Supabase; student self-registers via app backend)
   const registerStudent: LabContextValue['registerStudent'] = useCallback(
-    async ({ name, email, phone }) => {
+    async ({ name, email, phone, password }) => {
       setSaving(true);
-      const res = await registerStudentRecord({ name, email, phone });
+
+      // Authenticated staff desk -> write straight to Supabase `students`
+      if (authUser) {
+        const res = await registerStudentRecord({ name, email, phone });
+        if (res.error || !res.data) {
+          setSaving(false);
+          const msg = res.error || 'Failed to register student.';
+          showToast('Registration failed', 'error', msg);
+          return { ok: false, error: msg, permissionDenied: res.permissionDenied };
+        }
+        const created = res.data;
+        setCurrentStudentId(created.id);
+        await refreshAllData();
+        setSaving(false);
+        showToast('Student registered', 'success', `${created.name} saved to Supabase.`);
+        return { ok: true, data: created };
+      }
+
+      // Direct student self-registration on the app
+      const res = await registerStudentAccount({
+        name,
+        email,
+        phone,
+        password: password || '',
+      });
+
       if (res.error || !res.data) {
         setSaving(false);
         const msg = res.error || 'Failed to register student.';
@@ -614,24 +643,68 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: false, error: msg };
       }
 
-      const created = res.data;
+      const created = res.data.student;
+      setStudentSessionId(created.id);
+      setDbStudents([created]);
       setCurrentStudentId(created.id);
-      if (authUser) {
-        await refreshAllData();
-      } else {
-        setStudentSessionId(created.id);
-        setDbStudents([created]);
-        setAttendanceLogs([]);
-        await refreshAllData(undefined, created.id);
-      }
+      setAttendanceLogs([]);
+      setDataError(null);
       setSaving(false);
-      showToast('Student registered', 'success', `${created.name} saved to Supabase.`);
+      showToast(
+        'Welcome to InnoLab!',
+        'success',
+        `${created.name} registered. You can now book and check into a slot.`
+      );
       return { ok: true, data: created };
     },
     [authUser, refreshAllData, showToast]
   );
 
-  // DB Mutation: Update student row -> update `students`, then read back
+  // DB Mutation: Register student with inline staff Supabase Auth approval
+  const registerStudentWithPermission: LabContextValue['registerStudentWithPermission'] =
+    useCallback(
+      async (payload) => {
+        setSaving(true);
+        const suppress = !payload.keepStaffSignedIn;
+        if (suppress) {
+          suppressAuthFlashRef.current = true;
+        }
+
+        const res = await registerStudentWithStaffPermission(payload);
+
+        if (suppress) {
+          suppressAuthFlashRef.current = false;
+        }
+
+        if (res.error || !res.data) {
+          setSaving(false);
+          const msg = res.error || 'Could not authorize and save student.';
+          showToast('Authorization failed', 'error', msg);
+          return { ok: false, error: msg, permissionDenied: res.permissionDenied };
+        }
+
+        const { student, keptStaffSession, staffUser } = res.data;
+        if (keptStaffSession && staffUser) {
+          setStudentSessionId(null);
+          setDbStudents((prev) =>
+            prev.some((s) => s.id === student.id) ? prev : [student, ...prev]
+          );
+          setCurrentStudentId(student.id);
+          setAuthUser(buildAuthProfile(staffUser));
+        }
+
+        setSaving(false);
+        showToast(
+          'Student registered',
+          'success',
+          `${student.name} approved and saved permanently to Supabase.`
+        );
+        return { ok: true, data: { student, keptStaffSession } };
+      },
+      [showToast]
+    );
+
+  // DB Mutation: Update student row -> then read back
   const updateStudentProfile: LabContextValue['updateStudentProfile'] = useCallback(
     async (studentId, payload) => {
       if (!authUser && (!studentSessionId || studentId !== studentSessionId)) {
@@ -641,7 +714,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setSaving(true);
       setSavingId(studentId);
-      const res = await updateStudentRecord(studentId, payload);
+      const res = authUser
+        ? await updateStudentRecord(studentId, payload)
+        : await updateCurrentStudentAccount(payload);
+
       if (res.error || !res.data) {
         setSaving(false);
         setSavingId(null);
@@ -653,13 +729,13 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await refreshAllData();
       setSaving(false);
       setSavingId(null);
-      showToast('Student updated', 'success', `${res.data.name} saved to database.`);
+      showToast('Student updated', 'success', `${res.data.name} saved.`);
       return { ok: true, data: res.data };
     },
     [authUser, studentSessionId, refreshAllData, showToast]
   );
 
-  // DB Mutation: Check-in -> insert ONLY (student_id, purpose) into `attendance_logs`, then read back
+  // DB Mutation: Check-in -> insert ONLY (student_id, purpose), then read back
   const checkIn: LabContextValue['checkIn'] = useCallback(
     async ({ studentId, purpose }) => {
       if (!authUser && (!studentSessionId || studentId !== studentSessionId)) {
@@ -669,7 +745,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setSaving(true);
       setSavingId(studentId);
-      const res = await checkInStudent({ studentId, purpose });
+      const res = authUser
+        ? await checkInStudent({ studentId, purpose })
+        : await checkInCurrentStudentAccount(purpose);
+
       if (res.error || !res.data) {
         setSaving(false);
         setSavingId(null);
@@ -704,7 +783,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setSaving(true);
       setSavingId(studentId);
-      const res = await checkOutStudent(studentId);
+      const res = authUser
+        ? await checkOutStudent(studentId)
+        : await checkOutCurrentStudentAccount();
+
       if (res.error || !res.data) {
         setSaving(false);
         setSavingId(null);
@@ -741,7 +823,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setSaving(true);
       setSavingId(logId);
-      const res = await checkOutLogById(logId);
+      const res = authUser
+        ? await checkOutLogById(logId)
+        : await checkOutCurrentStudentAccount(logId);
+
       if (res.error || !res.data) {
         setSaving(false);
         setSavingId(null);
@@ -778,7 +863,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setSaving(true);
       setSavingId(logId);
-      const res = await updateAttendancePurpose(logId, purpose);
+      const res = authUser
+        ? await updateAttendancePurpose(logId, purpose)
+        : await updateCurrentStudentLogPurpose(logId, purpose);
+
       if (res.error || !res.data) {
         setSaving(false);
         setSavingId(null);
@@ -790,7 +878,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await refreshAllData();
       setSaving(false);
       setSavingId(null);
-      showToast('Purpose updated', 'success', 'Attendance log saved to Supabase.');
+      showToast('Purpose updated', 'success', 'Attendance log saved.');
       return { ok: true, data: res.data };
     },
     [authUser, studentSessionId, attendanceLogs, refreshAllData, showToast]
@@ -899,6 +987,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         dismissToast,
         registerStudent,
+        registerStudentWithPermission,
         updateStudentProfile,
         checkIn,
         checkOutByStudent,

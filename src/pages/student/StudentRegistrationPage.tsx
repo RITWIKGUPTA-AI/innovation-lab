@@ -5,6 +5,9 @@ import {
   User,
   Mail,
   Phone,
+  Lock,
+  Eye,
+  EyeOff,
   AlertCircle,
   CheckCircle2,
   ArrowRight,
@@ -23,9 +26,11 @@ export const StudentRegistrationPage: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createdName, setCreatedName] = useState<string | null>(null);
 
   const isBusy = submitting || saving;
 
@@ -33,14 +38,13 @@ export const StudentRegistrationPage: React.FC = () => {
     e.preventDefault();
     if (isBusy) return;
     setError(null);
-    setCreatedName(null);
 
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
     const cleanPhone = phone.trim();
 
     if (cleanName.length < 2) {
-      setError('Please enter the student full name (at least 2 characters).');
+      setError('Please enter your full name (at least 2 characters).');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -52,12 +56,24 @@ export const StudentRegistrationPage: React.FC = () => {
       setError('Please enter a valid phone number (7–15 digits).');
       return;
     }
+    if (!isStaffAuthenticated) {
+      if (password.length < 6) {
+        setError('Please create a password (at least 6 characters).');
+        return;
+      }
+      if (!consentChecked) {
+        setError('Please confirm Innovation Lab permission and accurate contact details.');
+        return;
+      }
+    }
 
     setSubmitting(true);
+    const pwdToSend = password;
     const result = await registerStudent({
       name: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
+      password: isStaffAuthenticated ? undefined : pwdToSend,
     });
     setSubmitting(false);
 
@@ -66,11 +82,11 @@ export const StudentRegistrationPage: React.FC = () => {
       return;
     }
 
-    setCreatedName(result.data?.name || cleanName);
     setName('');
     setEmail('');
     setPhone('');
-    navigate('/student/book');
+    setPassword('');
+    navigate('/student/book', { replace: !isStaffAuthenticated });
   };
 
   const leftHero = (
@@ -82,12 +98,13 @@ export const StudentRegistrationPage: React.FC = () => {
         </p>
 
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-[1.15] drop-shadow-sm">
-          Register a student for Innovation Lab access
+          Create your student account to book a lab slot
         </h1>
 
         <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-lg">
-          Each student is stored once in the permanent Supabase directory with unique
-          email and phone verification so check-ins and daily sheets stay accurate.
+          Register once with your name, email, phone, and password. Your account is saved
+          permanently so you can book seats, check in, check out, and track your visit
+          history in IST.
         </p>
       </div>
 
@@ -135,28 +152,21 @@ export const StudentRegistrationPage: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-teal-300 shrink-0" />
             <span>
-              Currently registered in database:{' '}
+              Currently registered:{' '}
               <strong className="font-mono text-white">{students.length}</strong> students
             </span>
           </div>
         )}
         <div className="flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 text-teal-300 shrink-0" />
-          <span>Duplicate email addresses and phone numbers are blocked automatically</span>
+          <span>Instant access to check in &amp; book your workstation right after registering</span>
         </div>
         <div className="flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 text-teal-300 shrink-0" />
-          <span>Saved permanently to PostgreSQL for instant check-in &amp; daily sheets</span>
+          <span>Duplicate email addresses and phone numbers are blocked automatically</span>
         </div>
       </div>
     </div>
-  );
-
-  const isRlsError = Boolean(
-    error &&
-      (error.toLowerCase().includes('permission denied') ||
-        error.toLowerCase().includes('database policy') ||
-        error.toLowerCase().includes('row-level security'))
   );
 
   return (
@@ -204,13 +214,14 @@ export const StudentRegistrationPage: React.FC = () => {
           </div>
         )}
 
-        <p className="text-xs font-semibold text-teal-700">Permanent Student Record</p>
+        <p className="text-xs font-semibold text-teal-700">New Student Account</p>
         <h2 className="text-2xl font-bold text-[#091426] tracking-tight mt-0.5">
           Student Registration
         </h2>
         <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
-          Register directly into the <code className="font-mono text-xs text-[#091426]">students</code> table.
-          Inputs are trimmed and emails are saved in lowercase.
+          {isStaffAuthenticated
+            ? 'Add a new student directly to the directory. Inputs are trimmed and emails are saved in lowercase.'
+            : 'Register your student account to start booking Innovation Lab slots immediately.'}
         </p>
 
         {error && (
@@ -222,26 +233,11 @@ export const StudentRegistrationPage: React.FC = () => {
             className="mt-5 p-3.5 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-            <div className="space-y-1.5">
-              <p className="font-semibold">Could Not Register Student</p>
-              <p className="leading-relaxed">{error}</p>
-              {isRlsError && !isStaffAuthenticated && (
-                <Link
-                  to="/admin/login"
-                  className="inline-flex items-center gap-1 font-semibold text-[#091426] underline underline-offset-2 hover:text-teal-700"
-                >
-                  <span>Sign in as Staff &amp; Admin to register students →</span>
-                </Link>
-              )}
+            <div>
+              <p className="font-semibold">Could Not Complete Registration</p>
+              <p className="mt-0.5 leading-relaxed">{error}</p>
             </div>
           </motion.div>
-        )}
-
-        {createdName && (
-          <div className="mt-5 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-            <span>{createdName} registered successfully.</span>
-          </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -263,6 +259,7 @@ export const StudentRegistrationPage: React.FC = () => {
                   if (error) setError(null);
                 }}
                 placeholder="e.g., Divya Krishnan"
+                autoComplete="name"
                 disabled={isBusy}
                 required
                 className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 transition-colors"
@@ -288,6 +285,7 @@ export const StudentRegistrationPage: React.FC = () => {
                   if (error) setError(null);
                 }}
                 placeholder="e.g., divya.k@college.edu"
+                autoComplete="email"
                 disabled={isBusy}
                 required
                 className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 transition-colors"
@@ -316,6 +314,7 @@ export const StudentRegistrationPage: React.FC = () => {
                   if (error) setError(null);
                 }}
                 placeholder="e.g., 9876543210"
+                autoComplete="tel"
                 disabled={isBusy}
                 required
                 className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-mono text-[#091426] placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 transition-colors"
@@ -326,20 +325,85 @@ export const StudentRegistrationPage: React.FC = () => {
             </p>
           </div>
 
+          {!isStaffAuthenticated && (
+            <>
+              <div>
+                <label
+                  htmlFor="reg-password"
+                  className="block text-xs font-semibold text-[#091426] mb-1.5"
+                >
+                  Create Password <span className="text-[#E1524B]">*</span>
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="reg-password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="At least 6 characters"
+                    autoComplete="new-password"
+                    minLength={6}
+                    disabled={isBusy}
+                    required
+                    className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((p) => !p)}
+                    disabled={isBusy}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-[#091426] transition-colors"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={consentChecked}
+                  onChange={(e) => {
+                    setConsentChecked(e.target.checked);
+                    if (error) setError(null);
+                  }}
+                  disabled={isBusy}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#091426] focus:ring-teal-500"
+                />
+                <span className="leading-relaxed">
+                  I agree to follow College Innovation Lab guidelines and save my details
+                  for slot booking and attendance records.
+                </span>
+              </label>
+            </>
+          )}
+
           <motion.button
             whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
             type="submit"
             disabled={isBusy}
             className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] disabled:bg-slate-400 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
           >
-            {isBusy ? (
+            {submitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving to Supabase…</span>
+                <span>Creating Account…</span>
               </>
             ) : (
               <>
-                <span>Save Student &amp; Proceed to Check-In</span>
+                <span>
+                  {isStaffAuthenticated
+                    ? 'Save Student & Proceed to Check-In'
+                    : 'Register & Book a Slot'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}

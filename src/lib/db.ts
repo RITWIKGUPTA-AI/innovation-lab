@@ -34,6 +34,8 @@ export interface DbDailySheetRow {
 export interface DbResult<T> {
   data: T | null;
   error: string | null;
+  permissionDenied?: boolean;
+  savedWithoutReadback?: boolean;
 }
 
 interface SupabaseLikeError {
@@ -42,6 +44,18 @@ interface SupabaseLikeError {
   details?: string;
   hint?: string;
   status?: number;
+}
+
+export function isPermissionDeniedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as SupabaseLikeError;
+  const code = (e.code || '').toString();
+  const combined = `${e.message || ''} ${e.details || ''}`.toLowerCase();
+  return (
+    code === '42501' ||
+    combined.includes('row-level security') ||
+    combined.includes('permission denied')
+  );
 }
 
 export function formatSupabaseError(err: unknown, fallback = 'Database request failed.'): string {
@@ -82,7 +96,7 @@ export function formatSupabaseError(err: unknown, fallback = 'Database request f
 
   // Row Level Security / permission error
   if (code === '42501' || combined.includes('row-level security') || combined.includes('permission denied')) {
-    return 'Permission denied by database policy. Please sign in with an authorized staff account.';
+    return 'Supabase blocked this action due to database table permissions. Authorize with staff permission or enable student access in Supabase SQL Editor.';
   }
 
   // Supabase Auth messages
@@ -336,12 +350,178 @@ export async function registerStudentRecord(payload: {
       .select('id, name, email, phone, created_at')
       .single();
 
-    if (error) {
-      return { data: null, error: formatSupabaseError(error, 'Failed to register student.') };
+    if (!error && data) {
+      return { data: data as DbStudent, error: null };
     }
-    return { data: data as DbStudent, error: null };
+
+    // If anon has INSERT-only permission (without SELECT read-back), retry plain insert
+    if (error && isPermissionDeniedError(error)) {
+      const plainRes = await supabase.from('students').insert({
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+      });
+
+      if (!plainRes.error) {
+        return {
+          data: {
+            id: '',
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
+            created_at: new Date().toISOString(),
+          },
+          error: null,
+          savedWithoutReadback: true,
+        };
+      }
+
+      if (isPermissionDeniedError(plainRes.error)) {
+        return {
+          data: null,
+          error:
+            'Supabase currently restricts public inserts on the students table. Approve this registration with staff permission below, or grant student INSERT access in Supabase SQL Editor.',
+          permissionDenied: true,
+        };
+      }
+
+      return {
+        data: null,
+        error: formatSupabaseError(plainRes.error, 'Failed to register student.'),
+      };
+    }
+
+    return {
+      data: null,
+      error: formatSupabaseError(error, 'Failed to register student.'),
+      permissionDenied: isPermissionDeniedError(error),
+    };
   } catch (err) {
-    return { data: null, error: formatSupabaseError(err, 'Failed to register student.') };
+    return {
+      data: null,
+      error: formatSupabaseError(err, 'Failed to register student.'),
+      permissionDenied: isPermissionDeniedError(err),
+    };
+  }
+}
+
+/**
+ * Authorizes a single student registration using verified Supabase Auth staff credentials.
+ * Inserts into `students` and reads back the saved record. When `keepStaffSignedIn` is false,
+ * signs out the staff session immediately after saving so student devices never retain staff access.
+ */
+export async function registerStudentWithStaffPermission(payload: {
+  name: string;
+  email: string;
+  phone: string;
+  staffEmail: string;
+  staffPassword: string;
+  keepStaffSignedIn: boolean;
+}): Promise<DbResult<{ student: DbStudent; keptStaffSession: boolean; staffUser: User | null }>> {
+  const cfgErr = ensureConfigured<{
+    student: DbStudent;
+    keptStaffSession: boolean;
+    staffUser: User | null;
+  }>();
+  if (cfgErr) return cfgErr;
+
+  const cleanName = payload.name.trim();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  const cleanPhone = payload.phone.trim();
+  const cleanStaffEmail = payload.staffEmail.trim().toLowerCase();
+
+  if (cleanName.length < 2) {
+    return { data: null, error: 'Student name must be at least 2 characters long.' };
+  }
+  if (!EMAIL_PATTERN.test(cleanEmail)) {
+    return { data: null, error: 'Please enter a valid student email address.' };
+  }
+  const phoneDigits = cleanPhone.replace(/\D/g, '');
+  if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+    return { data: null, error: 'Please enter a valid student phone number (7–15 digits).' };
+  }
+  if (!cleanStaffEmail || !EMAIL_PATTERN.test(cleanStaffEmail)) {
+    return { data: null, error: 'Please enter a valid authorizing staff email address.' };
+  }
+  if (!payload.staffPassword) {
+    return { data: null, error: 'Please enter the authorizing staff password.' };
+  }
+
+  let signedInUser: User | null = null;
+  try {
+    const authRes = await supabase.auth.signInWithPassword({
+      email: cleanStaffEmail,
+      password: payload.staffPassword,
+    });
+
+    if (authRes.error || !authRes.data.session || !authRes.data.user) {
+      return {
+        data: null,
+        error: formatSupabaseError(
+          authRes.error,
+          'Invalid staff email or password. Could not authorize registration.'
+        ),
+      };
+    }
+
+    signedInUser = authRes.data.user;
+
+    const { data, error } = await supabase
+      .from('students')
+      .insert({
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+      })
+      .select('id, name, email, phone, created_at')
+      .single();
+
+    if (error || !data) {
+      if (!payload.keepStaffSignedIn) {
+        await supabase.auth.signOut();
+      }
+      return {
+        data: null,
+        error: formatSupabaseError(
+          error,
+          'Staff verified, but Supabase could not save the student record.'
+        ),
+        permissionDenied: isPermissionDeniedError(error),
+      };
+    }
+
+    if (!payload.keepStaffSignedIn) {
+      await supabase.auth.signOut();
+      return {
+        data: {
+          student: data as DbStudent,
+          keptStaffSession: false,
+          staffUser: null,
+        },
+        error: null,
+      };
+    }
+
+    return {
+      data: {
+        student: data as DbStudent,
+        keptStaffSession: true,
+        staffUser: signedInUser,
+      },
+      error: null,
+    };
+  } catch (err) {
+    if (signedInUser && !payload.keepStaffSignedIn) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore cleanup failure; outer error is returned clearly below.
+      }
+    }
+    return {
+      data: null,
+      error: formatSupabaseError(err, 'Failed to complete authorized registration.'),
+    };
   }
 }
 
@@ -695,3 +875,256 @@ export async function fetchDailySheet(
     };
   }
 }
+
+/* ========================================================================== */
+/* App Student Account API (/api/student/*) — Token held in JS memory only    */
+/* ========================================================================== */
+
+let studentBearerToken: string | null = null;
+
+async function studentApiFetch<T>(
+  url: string,
+  options: { method?: string; body?: unknown; requireAuth?: boolean } = {}
+): Promise<DbResult<T>> {
+  const { method = 'GET', body, requireAuth = true } = options;
+
+  const headers: Record<string, string> = {};
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (requireAuth) {
+    if (!studentBearerToken) {
+      return { data: null, error: 'Please sign in as a student to continue.' };
+    }
+    headers['Authorization'] = `Bearer ${studentBearerToken}`;
+  } else if (studentBearerToken) {
+    headers['Authorization'] = `Bearer ${studentBearerToken}`;
+  }
+
+  try {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+    let payload: unknown = null;
+    try {
+      payload = await res.json();
+    } catch {
+      payload = null;
+    }
+
+    if (!res.ok) {
+      const msg =
+        payload &&
+        typeof payload === 'object' &&
+        'error' in payload &&
+        typeof (payload as { error: unknown }).error === 'string'
+          ? (payload as { error: string }).error
+          : `Request failed (HTTP ${res.status}).`;
+      if (res.status === 401 && requireAuth) {
+        studentBearerToken = null;
+      }
+      return { data: null, error: msg };
+    }
+
+    return { data: payload as T, error: null };
+  } catch {
+    return {
+      data: null,
+      error: 'Unable to reach the InnoLab server. Please check your connection and try again.',
+    };
+  }
+}
+
+export async function registerStudentAccount(payload: {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+}): Promise<DbResult<{ student: DbStudent }>> {
+  const cleanName = payload.name.trim();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  const cleanPhone = payload.phone.trim();
+
+  if (cleanName.length < 2) {
+    return { data: null, error: 'Student name must be at least 2 characters long.' };
+  }
+  if (!EMAIL_PATTERN.test(cleanEmail)) {
+    return { data: null, error: 'Please enter a valid email address.' };
+  }
+  const phoneDigits = cleanPhone.replace(/\D/g, '');
+  if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+    return { data: null, error: 'Please enter a valid phone number (7–15 digits).' };
+  }
+  if (payload.password.length < 6) {
+    return { data: null, error: 'Password must be at least 6 characters long.' };
+  }
+
+  const res = await studentApiFetch<{ token: string; student: DbStudent }>(
+    '/api/student/register',
+    {
+      method: 'POST',
+      requireAuth: false,
+      body: {
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        password: payload.password,
+      },
+    }
+  );
+
+  if (res.error || !res.data) {
+    return { data: null, error: res.error || 'Could not register student.' };
+  }
+
+  studentBearerToken = res.data.token;
+  return { data: { student: res.data.student }, error: null };
+}
+
+export async function loginStudentAccount(
+  email: string,
+  password: string
+): Promise<DbResult<{ student: DbStudent; logs: DbAttendanceLog[] }>> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
+    return { data: null, error: 'Please enter a valid registered email address.' };
+  }
+  if (!password) {
+    return { data: null, error: 'Please enter your password.' };
+  }
+
+  const res = await studentApiFetch<{
+    token: string;
+    student: DbStudent;
+    logs: DbAttendanceLog[];
+  }>('/api/student/login', {
+    method: 'POST',
+    requireAuth: false,
+    body: { email: cleanEmail, password },
+  });
+
+  if (res.error || !res.data) {
+    return { data: null, error: res.error || 'Invalid email or password.' };
+  }
+
+  studentBearerToken = res.data.token;
+  return {
+    data: { student: res.data.student, logs: res.data.logs ?? [] },
+    error: null,
+  };
+}
+
+export async function logoutStudentAccount(): Promise<DbResult<true>> {
+  if (studentBearerToken) {
+    await studentApiFetch('/api/student/logout', { method: 'POST', requireAuth: false });
+  }
+  studentBearerToken = null;
+  return { data: true, error: null };
+}
+
+export async function fetchCurrentStudentAccount(): Promise<
+  DbResult<{ student: DbStudent; logs: DbAttendanceLog[] }>
+> {
+  return studentApiFetch<{ student: DbStudent; logs: DbAttendanceLog[] }>(
+    '/api/student/me'
+  );
+}
+
+export async function updateCurrentStudentAccount(payload: {
+  name: string;
+  email: string;
+  phone: string;
+}): Promise<DbResult<DbStudent>> {
+  const res = await studentApiFetch<{ student: DbStudent }>('/api/student/profile', {
+    method: 'PATCH',
+    body: {
+      name: payload.name.trim(),
+      email: payload.email.trim().toLowerCase(),
+      phone: payload.phone.trim(),
+    },
+  });
+  if (res.error || !res.data) {
+    return { data: null, error: res.error || 'Failed to update profile.' };
+  }
+  return { data: res.data.student, error: null };
+}
+
+export async function checkInCurrentStudentAccount(
+  purpose: string
+): Promise<DbResult<DbAttendanceLog>> {
+  const cleanPurpose = purpose.trim();
+  if (cleanPurpose.length < 3) {
+    return {
+      data: null,
+      error: 'Please enter a purpose of visit (at least 3 characters).',
+    };
+  }
+  const res = await studentApiFetch<{ log: DbAttendanceLog }>('/api/student/check-in', {
+    method: 'POST',
+    body: { purpose: cleanPurpose },
+  });
+  if (res.error || !res.data) {
+    return { data: null, error: res.error || 'Could not record check-in.' };
+  }
+  return { data: res.data.log, error: null };
+}
+
+export async function checkOutCurrentStudentAccount(
+  logId?: string
+): Promise<DbResult<DbAttendanceLog>> {
+  const res = await studentApiFetch<{ log: DbAttendanceLog }>('/api/student/check-out', {
+    method: 'POST',
+    body: logId ? { logId: logId.trim() } : {},
+  });
+  if (res.error || !res.data) {
+    return { data: null, error: res.error || 'Could not record check-out.' };
+  }
+  return { data: res.data.log, error: null };
+}
+
+export async function updateCurrentStudentLogPurpose(
+  logId: string,
+  purpose: string
+): Promise<DbResult<DbAttendanceLog>> {
+  const cleanPurpose = purpose.trim();
+  if (cleanPurpose.length < 3) {
+    return {
+      data: null,
+      error: 'Purpose of visit must be at least 3 characters long.',
+    };
+  }
+  const res = await studentApiFetch<{ log: DbAttendanceLog }>(
+    `/api/student/logs/${encodeURIComponent(logId.trim())}/purpose`,
+    {
+      method: 'PATCH',
+      body: { purpose: cleanPurpose },
+    }
+  );
+  if (res.error || !res.data) {
+    return { data: null, error: res.error || 'Failed to update purpose.' };
+  }
+  return { data: res.data.log, error: null };
+}
+
+/**
+ * Syncs any app-registered students and their attendance logs into Supabase PostgreSQL
+ * using the currently signed-in staff user's verified Supabase Auth JWT.
+ */
+export async function syncAppStudentsToSupabase(): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch('/api/staff/sync-to-supabase', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // Non-blocking sync; staff UI still loads live Supabase data directly.
+  }
+}
+

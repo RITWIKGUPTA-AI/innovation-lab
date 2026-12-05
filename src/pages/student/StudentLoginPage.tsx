@@ -3,7 +3,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   Mail,
-  Phone,
+  Lock,
+  Eye,
+  EyeOff,
   AlertCircle,
   ArrowRight,
   MapPin,
@@ -35,13 +37,13 @@ export const StudentLoginPage: React.FC = () => {
     isAuthenticated,
     isStaffAuthenticated,
     authLoading,
-    authError,
     sections,
     settings,
   } = useLab();
 
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,38 +69,29 @@ export const StudentLoginPage: React.FC = () => {
     setError(null);
 
     const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = phone.trim();
-
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Please enter your registered college email address.');
+      setError('Please enter your registered email address.');
       return;
     }
-    const phoneDigits = cleanPhone.replace(/\D/g, '');
-    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
-      setError('Please enter your registered phone number (7–15 digits).');
+    if (!password) {
+      setError('Please enter your password.');
       return;
     }
 
     setSubmitting(true);
-    const res = await studentSignIn(cleanEmail, cleanPhone);
+    const res = await studentSignIn(cleanEmail, password);
     setSubmitting(false);
 
     if (!res.ok) {
-      setError(res.error || 'Unable to find a matching student account.');
+      setError(res.error || 'Invalid email or password.');
       return;
     }
 
+    setPassword('');
     navigate(getSafeStudentRedirect(requestedFrom), { replace: true });
   };
 
-  const displayError = error || authError;
-  const isRlsError = Boolean(
-    displayError &&
-      (displayError.toLowerCase().includes('permission denied') ||
-        displayError.toLowerCase().includes('database policy') ||
-        displayError.toLowerCase().includes('row-level security'))
-  );
-
+  const displayError = error;
   const totalSeats = sections.reduce((sum, s) => sum + s.totalSeats, 0);
 
   const leftHero = (
@@ -114,7 +107,7 @@ export const StudentLoginPage: React.FC = () => {
         </h1>
 
         <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-lg">
-          One unified portal for student check-in, new student registration, and lab
+          One unified portal for student slot booking, new student registration, and lab
           staff &amp; admin management across Robo Station, Drone Dock, and AI Zone.
         </p>
       </div>
@@ -127,7 +120,7 @@ export const StudentLoginPage: React.FC = () => {
         >
           <GraduationCap className="w-4 h-4 text-teal-300 mb-1.5" />
           <p className="text-xs font-bold text-white">Student Login</p>
-          <p className="text-[11px] text-slate-200 mt-0.5">Check in &amp; out</p>
+          <p className="text-[11px] text-slate-200 mt-0.5">Book slot &amp; check in</p>
         </Link>
         <Link
           to="/register"
@@ -135,7 +128,7 @@ export const StudentLoginPage: React.FC = () => {
         >
           <UserPlus className="w-4 h-4 text-teal-300 mb-1.5" />
           <p className="text-xs font-bold text-white">Registration</p>
-          <p className="text-[11px] text-slate-300 mt-0.5">New student profile</p>
+          <p className="text-[11px] text-slate-300 mt-0.5">Create student account</p>
         </Link>
         <Link
           to="/admin/login"
@@ -184,11 +177,11 @@ export const StudentLoginPage: React.FC = () => {
       </div>
 
       <p className="text-xs text-slate-300/90 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>Permanent PostgreSQL Records</span>
+        <span>Permanent Student Records</span>
         <span aria-hidden="true">·</span>
         <span>IST (12-Hour) Timestamps</span>
         <span aria-hidden="true">·</span>
-        <span>Daily Sheet Ready</span>
+        <span>Supabase Daily Sheet Sync</span>
       </p>
     </div>
   );
@@ -243,8 +236,8 @@ export const StudentLoginPage: React.FC = () => {
             Student Sign In
           </h2>
           <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
-            Enter your registered email and phone number to check in, check out, and view
-            your Innovation Lab visit history.
+            Sign in with your registered email and password to book a lab slot, check in,
+            check out, and view your visit history.
           </p>
 
           {displayError && (
@@ -256,17 +249,9 @@ export const StudentLoginPage: React.FC = () => {
               className="mt-5 p-3.5 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-              <div className="space-y-1.5">
+              <div>
                 <p className="font-semibold">Unable to Sign In</p>
-                <p className="leading-relaxed">{displayError}</p>
-                {isRlsError && (
-                  <Link
-                    to="/admin/login"
-                    className="inline-flex items-center gap-1 font-semibold text-[#091426] underline underline-offset-2 hover:text-teal-700"
-                  >
-                    <span>Unlock desk with Staff &amp; Admin login →</span>
-                  </Link>
-                )}
+                <p className="mt-0.5 leading-relaxed">{displayError}</p>
               </div>
             </motion.div>
           )}
@@ -300,27 +285,40 @@ export const StudentLoginPage: React.FC = () => {
 
             <div>
               <label
-                htmlFor="student-phone"
+                htmlFor="student-password"
                 className="block text-xs font-semibold text-[#091426] mb-1.5"
               >
-                Registered Phone Number
+                Password
               </label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  id="student-phone"
-                  type="tel"
-                  value={phone}
+                  id="student-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
                   onChange={(e) => {
-                    setPhone(e.target.value);
+                    setPassword(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="e.g., 9876543210"
-                  autoComplete="tel"
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
                   disabled={submitting}
                   required
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-mono text-[#091426] placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 disabled:text-slate-400 transition-colors"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#091426] disabled:bg-slate-50 disabled:text-slate-400 transition-colors"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={submitting}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-[#091426] transition-colors"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
               </div>
             </div>
 
@@ -333,7 +331,7 @@ export const StudentLoginPage: React.FC = () => {
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying in Supabase…</span>
+                  <span>Signing In…</span>
                 </>
               ) : (
                 <>
