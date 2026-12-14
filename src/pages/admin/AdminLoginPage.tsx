@@ -39,8 +39,15 @@ export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const prefersReducedMotion = useReducedMotion();
-  const { signIn, isStaffAuthenticated, authLoading, authError, sections, settings } =
-    useLab();
+  const {
+    signIn,
+    requestPasswordReset,
+    isStaffAuthenticated,
+    authLoading,
+    authError,
+    sections,
+    settings,
+  } = useLab();
 
   const requestedFrom = (location.state as { from?: string } | null)?.from;
   const initialDest: StaffDestination =
@@ -53,6 +60,8 @@ export const AdminLoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!authLoading && isStaffAuthenticated) {
@@ -86,6 +95,25 @@ export const AdminLoginPage: React.FC = () => {
     navigate(getSafeStaffRedirect(requestedFrom, destination), { replace: true });
   };
 
+  const handleForgotPassword = async () => {
+    if (resetting || submitting) return;
+    setError(null);
+    setResetMessage(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Enter your staff email above first to receive a password reset link.');
+      return;
+    }
+    setResetting(true);
+    const res = await requestPasswordReset(cleanEmail);
+    setResetting(false);
+    if (!res.ok) {
+      setError(res.error || 'Could not send password reset email.');
+      return;
+    }
+    setResetMessage('If an account exists for that email, a reset link has been sent.');
+  };
+
   const displayError = error || authError;
   const totalSeats = sections.reduce((sum, s) => sum + s.totalSeats, 0);
 
@@ -102,9 +130,8 @@ export const AdminLoginPage: React.FC = () => {
         </h1>
 
         <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-lg">
-          Sign in with your Supabase Auth staff account to verify check-ins, manage the
-          student directory, inspect analytics, and export the live daily attendance sheet
-          in IST.
+          Sign in with your staff account to verify check-ins, manage the student
+          directory, inspect analytics, and export the live daily attendance sheet in IST.
         </p>
       </div>
 
@@ -169,7 +196,7 @@ export const AdminLoginPage: React.FC = () => {
       </div>
 
       <p className="text-xs text-slate-300/90 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>Supabase Auth Protected</span>
+        <span>Staff Auth Protected</span>
         <span aria-hidden="true">·</span>
         <span>Session Persists Across Refresh</span>
         <span aria-hidden="true">·</span>
@@ -221,7 +248,7 @@ export const AdminLoginPage: React.FC = () => {
 
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-teal-700 mb-2">
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>Supabase Auth · Staff Access</span>
+            <span>Staff &amp; Admin Access</span>
           </div>
 
           <h2 className="text-2xl font-bold text-[#091426] tracking-tight">
@@ -278,6 +305,15 @@ export const AdminLoginPage: React.FC = () => {
             </motion.div>
           )}
 
+          {resetMessage && (
+            <div
+              role="status"
+              className="mt-4 p-3 rounded-lg bg-teal-50 border border-teal-200 text-xs text-teal-900"
+            >
+              {resetMessage}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
               <label
@@ -306,12 +342,22 @@ export const AdminLoginPage: React.FC = () => {
             </div>
 
             <div>
-              <label
-                htmlFor="staff-password"
-                className="block text-xs font-semibold text-[#091426] mb-1.5"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="staff-password"
+                  className="block text-xs font-semibold text-[#091426]"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  disabled={resetting || submitting}
+                  onClick={() => void handleForgotPassword()}
+                  className="text-xs font-semibold text-teal-700 hover:underline disabled:opacity-50"
+                >
+                  {resetting ? 'Sending…' : 'Forgot password?'}
+                </button>
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -368,8 +414,8 @@ export const AdminLoginPage: React.FC = () => {
         </div>
 
         <div className="mt-5 pt-4 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
-          Staff sign-up is disabled. Accounts are created manually in the Supabase
-          Authentication dashboard.
+          Staff sign-up is disabled. Staff accounts are provisioned by the lab
+          administrator.
         </div>
       </section>
     </AuthBackdropLayout>

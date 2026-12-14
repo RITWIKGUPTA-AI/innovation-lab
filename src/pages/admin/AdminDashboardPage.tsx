@@ -41,7 +41,7 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <AdminLayout
       title="Admin Overview"
-      subtitle={`Live Supabase attendance overview for ${todayDisplay} (IST, 12-hour format)`}
+      subtitle={`Live attendance overview for ${todayDisplay} (IST, 12-hour format)`}
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -106,7 +106,7 @@ export const AdminDashboardPage: React.FC = () => {
               {openVisits.length}
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              Open rows (check_out is null)
+              Active open visits
             </p>
           </div>
 
@@ -146,7 +146,7 @@ export const AdminDashboardPage: React.FC = () => {
                   Live Section Capacity
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Adjusted from currently open Supabase check-ins
+                  Adjusted from currently open check-ins
                 </p>
               </div>
               <Link
@@ -294,7 +294,7 @@ export const AdminDashboardPage: React.FC = () => {
                 {bookings.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-slate-500">
-                      No attendance logs found in Supabase yet.
+                      No attendance logs found yet.
                     </td>
                   </tr>
                 ) : (

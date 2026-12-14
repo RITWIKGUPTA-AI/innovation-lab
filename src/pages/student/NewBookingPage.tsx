@@ -106,6 +106,9 @@ export const NewBookingPage: React.FC = () => {
     const res = await checkIn({
       studentId: currentStudent.id,
       purpose: trimmedPurpose,
+      sectionId: selectedSection?.id,
+      sectionName: selectedSection?.name,
+      checkInMethod: 'Direct',
     });
     setSubmitting(false);
 
@@ -214,7 +217,7 @@ export const NewBookingPage: React.FC = () => {
 
               {students.length === 0 ? (
                 <div className="p-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-600 text-center">
-                  No students found in Supabase.{' '}
+                  No students registered yet.{' '}
                   <Link to="/register" className="font-semibold text-[#091426] underline">
                     Register a student first →
                   </Link>
@@ -362,8 +365,8 @@ export const NewBookingPage: React.FC = () => {
                 </p>
               ) : (
                 <p className="mt-1.5 text-[11px] text-slate-500">
-                  Saved directly to <code className="font-mono">attendance_logs.purpose</code>{' '}
-                  and visible in the <code className="font-mono">daily_sheet</code> view.
+                  Saved permanently to your attendance record and visible in the daily
+                  attendance sheet.
                 </p>
               )}
             </div>
@@ -405,13 +408,13 @@ export const NewBookingPage: React.FC = () => {
                 <div className="py-2.5 flex items-center justify-between gap-2">
                   <dt className="text-slate-500">Date (IST)</dt>
                   <dd className="font-mono font-semibold text-[#091426] tabular-nums">
-                    {getTodayDisplayDate()} (set by DB)
+                    {getTodayDisplayDate()}
                   </dd>
                 </div>
                 <div className="py-2.5 flex items-center justify-between gap-2">
                   <dt className="text-slate-500">Check-In Time</dt>
                   <dd className="font-mono text-teal-700 font-semibold">
-                    Auto-stamped by DB (UTC)
+                    Auto-stamped (IST 12-hour)
                   </dd>
                 </div>
                 <div className="py-2.5 flex flex-col gap-1">
@@ -432,9 +435,8 @@ export const NewBookingPage: React.FC = () => {
             <div className="text-xs text-slate-500 flex items-start gap-2 pt-3 border-t border-slate-100">
               <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
               <span>
-                Only <code className="font-mono">student_id</code> and{' '}
-                <code className="font-mono">purpose</code> are sent on insert. Check-in
-                time is displayed in IST (12-hour format).
+                Check-in time is stamped by the server and displayed in IST (12-hour
+                format).
               </span>
             </div>
 

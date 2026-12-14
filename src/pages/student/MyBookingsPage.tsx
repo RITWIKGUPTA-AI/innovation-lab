@@ -85,8 +85,7 @@ export const MyBookingsPage: React.FC = () => {
               Visit History
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Permanent <code className="font-mono">attendance_logs</code> from Supabase
-              displayed in IST (12-hour format)
+              Permanent attendance history displayed in IST (12-hour format)
             </p>
           </div>
           <Link

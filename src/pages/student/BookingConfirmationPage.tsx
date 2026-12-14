@@ -226,7 +226,7 @@ export const BookingConfirmationPage: React.FC = () => {
                   {isOpen ? 'Checked In' : 'Visit Completed'}
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Saved permanently in Supabase · Displayed in IST (12-hour)
+                  Saved permanently · Displayed in IST (12-hour)
                 </p>
               </div>
             </div>

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { useLab } from '../../context/LabContext';
+import { useLab, GeoReading } from '../../context/LabContext';
 
 function haversineMeters(
   lat1: number,
@@ -73,11 +73,15 @@ export const GpsCheckInPage: React.FC = () => {
     note: string;
     ok: boolean;
   } | null>(null);
+  const [lastGeo, setLastGeo] = useState<GeoReading | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const isBusy = locating || saving;
 
-  const performCheckIn = async () => {
+  const performCheckIn = async (
+    method: 'GPS' | 'Direct' = 'Direct',
+    geoReading: GeoReading | null = lastGeo
+  ) => {
     setError(null);
     if (!activeStudent) {
       setError('Please select or register a student first.');
@@ -98,6 +102,8 @@ export const GpsCheckInPage: React.FC = () => {
     const res = await checkIn({
       studentId: activeStudent.id,
       purpose: cleanPurpose,
+      checkInMethod: method,
+      geo: geoReading,
     });
     if (!res.ok || !res.data) {
       setError(res.error || 'Failed to record check-in.');
@@ -124,7 +130,7 @@ export const GpsCheckInPage: React.FC = () => {
         note: 'Browser geolocation unavailable — recording direct check-in.',
         ok: false,
       });
-      void performCheckIn();
+      void performCheckIn('Direct', null);
       return;
     }
 
@@ -137,16 +143,32 @@ export const GpsCheckInPage: React.FC = () => {
           settings.latitude,
           settings.longitude
         );
+        const withinGeofence = dist <= settings.geofenceRadiusMeters;
+        const geoReading: GeoReading = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy || 0),
+          distanceMeters: dist,
+          withinGeofence,
+        };
+        setLastGeo(geoReading);
         setGpsStatus({
           distance: dist,
-          note:
-            dist <= settings.geofenceRadiusMeters
-              ? `Verified within ${settings.geofenceRadiusMeters}m lab perimeter.`
-              : `Measured ${dist}m from configured lab coordinates (limit ${settings.geofenceRadiusMeters}m).`,
-          ok: dist <= settings.geofenceRadiusMeters,
+          note: withinGeofence
+            ? `Verified within ${settings.geofenceRadiusMeters}m lab perimeter (${dist}m).`
+            : `Measured ${dist}m from configured lab coordinates (limit ${settings.geofenceRadiusMeters}m).`,
+          ok: withinGeofence,
         });
         setLocating(false);
-        void performCheckIn();
+
+        if (!withinGeofence) {
+          setError(
+            `You are ${dist}m away from the lab (allowed radius: ${settings.geofenceRadiusMeters}m). Move closer or use Direct Desk Check-In below.`
+          );
+          return;
+        }
+
+        void performCheckIn('GPS', geoReading);
       },
       (geoErr) => {
         setLocating(false);
@@ -179,7 +201,7 @@ export const GpsCheckInPage: React.FC = () => {
     <StudentLayout
       headerVariant="back"
       backTitle="GPS Check-in & Check-out"
-      backSubtitle="Record permanent attendance in Supabase with IST 12-hour timestamps"
+      backSubtitle="Record permanent attendance with IST 12-hour timestamps"
       backTo="/student/dashboard"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -357,7 +379,7 @@ export const GpsCheckInPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={isBusy || purpose.trim().length < 3}
-                  onClick={() => void performCheckIn()}
+                  onClick={() => void performCheckIn('Direct', lastGeo)}
                   className="w-full py-2.5 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-[#091426] transition-colors"
                 >
                   Direct Desk Check-In (Skip GPS indoors)
@@ -441,8 +463,8 @@ export const GpsCheckInPage: React.FC = () => {
             <Shield className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
             <p>
               <span className="font-semibold text-[#091426]">Location Privacy:</span> GPS
-              coordinates are checked only when you tap Check In and are never saved to
-              the database or tracked in the background.
+              coordinates are checked only when you tap Check In and are never tracked in
+              the background.
             </p>
           </div>
         </aside>

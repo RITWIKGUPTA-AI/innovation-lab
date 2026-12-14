@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Loader2,
   ClipboardList,
+  Megaphone,
 } from 'lucide-react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -27,6 +28,7 @@ export const StudentDashboardPage: React.FC = () => {
     bookings,
     openVisits,
     sections,
+    notices,
     dataLoading,
     dataError,
     refreshAllData,
@@ -35,6 +37,8 @@ export const StudentDashboardPage: React.FC = () => {
     savingId,
     isStaffAuthenticated,
   } = useLab();
+
+  const activeNotices = notices.filter((n) => n.active);
 
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -86,13 +90,43 @@ export const StudentDashboardPage: React.FC = () => {
           </div>
         )}
 
+        {/* Active Lab Notices */}
+        {activeNotices.length > 0 && (
+          <div className="space-y-2.5">
+            {activeNotices.map((notice) => (
+              <div
+                key={notice.id}
+                role="status"
+                className={`rounded-xl border p-4 flex items-start gap-3 text-xs ${
+                  notice.type === 'maintenance'
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : notice.type === 'policy'
+                    ? 'bg-slate-50 border-slate-300 text-[#091426]'
+                    : 'bg-teal-50 border-teal-200 text-teal-900'
+                }`}
+              >
+                <Megaphone className="w-4 h-4 shrink-0 mt-0.5 text-teal-700" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-[#091426]">{notice.title}</p>
+                    <span className="font-mono text-[11px] text-slate-500">
+                      {notice.createdAt}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 leading-relaxed">{notice.message}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Header + Active Student Selector */}
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 pb-6 border-b border-slate-200">
           <div className="space-y-2">
             <p className="text-xs font-medium text-slate-500">
               {currentStudent
                 ? `${currentStudent.email} · ${currentStudent.phone}`
-                : 'Live Supabase Attendance Workspace · All times in IST (12-hour)'}
+                : 'Live Attendance Workspace · All times in IST (12-hour)'}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#091426] tracking-tight">
               {currentStudent
@@ -128,7 +162,7 @@ export const StudentDashboardPage: React.FC = () => {
                   type="button"
                   onClick={() => void refreshAllData()}
                   disabled={dataLoading}
-                  title="Refresh data from Supabase"
+                  title="Refresh attendance data"
                   className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} />
@@ -198,8 +232,8 @@ export const StudentDashboardPage: React.FC = () => {
           <section className="bg-white border border-slate-200 rounded-xl p-10 text-center">
             <h2 className="text-lg font-bold text-[#091426]">No registered students yet</h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-md mx-auto">
-              Register your first student in Supabase to begin logging check-ins,
-              check-outs, and viewing the daily attendance sheet.
+              Register your first student to begin logging check-ins, check-outs, and
+              viewing the daily attendance sheet.
             </p>
             <Link
               to="/register"
@@ -307,7 +341,7 @@ export const StudentDashboardPage: React.FC = () => {
                     </p>
                     <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                       Start a new visit by entering a purpose. Check-in time and date are
-                      set automatically by the database.
+                      set automatically by the server.
                     </p>
                     <Link
                       to="/student/book"

@@ -57,7 +57,7 @@ export const StudentProfilePage: React.FC = () => {
     if (res.ok) {
       setProfileMsg({
         ok: true,
-        text: 'Student record saved permanently to Supabase.',
+        text: 'Student record saved permanently.',
       });
     } else {
       setProfileMsg({
@@ -154,7 +154,7 @@ export const StudentProfilePage: React.FC = () => {
                     Student Database Record
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Updates <code className="font-mono">students</code> (name, email, phone)
+                    Updates your student profile details
                   </p>
                 </div>
               </div>
@@ -202,7 +202,7 @@ export const StudentProfilePage: React.FC = () => {
                       htmlFor="profile-id"
                       className="block text-xs font-semibold text-[#091426] mb-1.5"
                     >
-                      Student ID (UUID)
+                      Student ID
                     </label>
                     <input
                       id="profile-id"
@@ -294,8 +294,8 @@ export const StudentProfilePage: React.FC = () => {
                 </h2>
                 <p className="text-xs text-slate-500">
                   {isStaffAuthenticated
-                    ? 'Managed via Supabase Authentication'
-                    : 'Verified against your Supabase student record'}
+                    ? 'Managed via Firebase Authentication'
+                    : 'Verified against your InnoLab student profile'}
                 </p>
               </div>
             </div>
@@ -319,8 +319,8 @@ export const StudentProfilePage: React.FC = () => {
 
             <p className="text-xs text-slate-500 leading-relaxed pt-2 border-t border-slate-100">
               {isStaffAuthenticated
-                ? 'Staff passwords and new accounts are managed directly inside the Supabase project dashboard under Authentication → Users.'
-                : 'Your profile and check-in logs are stored permanently in Supabase PostgreSQL.'}
+                ? 'Staff passwords and new accounts are managed directly inside the Firebase console under Authentication → Users.'
+                : 'Your profile and check-in logs are stored permanently in Cloud Firestore.'}
             </p>
 
             <button

@@ -167,7 +167,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
   return (
     <AdminLayout
       title="Reports & Analytics"
-      subtitle="Computed directly from live Supabase attendance_logs and students records (IST timezone)"
+      subtitle="Computed directly from live attendance and student records (IST timezone)"
       actions={
         <button
           type="button"
@@ -294,7 +294,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                 </>
               ) : (
                 <span className="font-sans text-slate-500">
-                  Real counts from Supabase <code className="font-mono">attendance_logs</code>
+                  Real counts from live attendance records
                 </span>
               )}
             </div>

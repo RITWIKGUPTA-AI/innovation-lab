@@ -100,7 +100,7 @@ export const DailySchedulePage: React.FC = () => {
   return (
     <InChargeLayout
       title="Daily Attendance Sheet"
-      subtitle="Reading live from Supabase view daily_sheet filtered by Date · Times shown in Asia/Kolkata (IST, 12-hour)"
+      subtitle="Reading live daily attendance filtered by Date · Times shown in Asia/Kolkata (IST, 12-hour)"
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <div className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
@@ -216,8 +216,7 @@ export const DailySchedulePage: React.FC = () => {
           <div className="flex items-center gap-2 text-xs text-slate-600">
             <ClipboardList className="w-4 h-4 text-teal-600" />
             <span>
-              Exact <code className="font-mono text-[#091426] font-semibold">daily_sheet</code>{' '}
-              columns preserved for Google Sheets sync
+              Exact daily sheet columns preserved for Google Sheets export
             </span>
           </div>
           <div className="relative w-full sm:w-72">
@@ -262,7 +261,7 @@ export const DailySchedulePage: React.FC = () => {
                     <td colSpan={6} className="py-10 text-center text-slate-500">
                       <span className="inline-flex items-center gap-2">
                         <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
-                        <span>Loading daily_sheet for {dailySheetDate}…</span>
+                        <span>Loading daily sheet for {dailySheetDate}…</span>
                       </span>
                     </td>
                   </tr>
@@ -320,8 +319,7 @@ export const DailySchedulePage: React.FC = () => {
                 Currently Open Visits — Quick Check-Out ({openVisits.length})
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Updates <code className="font-mono">check_out</code> on the same row and
-                reloads <code className="font-mono">daily_sheet</code> from Supabase
+                Records check-out on the same visit and reloads the daily sheet
               </p>
             </div>
           </div>

@@ -1,0 +1,175 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isStaff() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    function isActiveUser(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.status == 'active';
+    }
+
+    function validPurpose(purpose) {
+      return purpose is string && purpose.size() >= 3 && purpose.size() <= 300;
+    }
+
+    // Users collection: student profiles keyed by Firebase Auth UID
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+
+      allow create: if (isOwner(uid) || isStaff()) &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 2 &&
+        request.resource.data.email is string &&
+        request.resource.data.phone is string &&
+        request.resource.data.createdAt == request.time;
+
+      allow update: if (
+        isOwner(uid) &&
+        request.resource.data.status == resource.data.status &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'lastLoginAt']) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 2 &&
+        request.resource.data.phone is string
+      ) || (
+        isStaff() &&
+        request.resource.data.createdAt == resource.data.createdAt
+      );
+
+      allow delete: if false;
+    }
+
+    // Phone uniqueness index: normalized digits-only key -> { uid }
+    match /phoneIndex/{phoneKey} {
+      allow get: if isSignedIn();
+      allow list: if isStaff();
+
+      allow create: if isSignedIn() &&
+        !exists(/databases/$(database)/documents/phoneIndex/$(phoneKey)) &&
+        request.resource.data.uid is string &&
+        (request.resource.data.uid == request.auth.uid || isStaff());
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        (resource.data.uid == request.auth.uid || isStaff());
+    }
+
+    // Open visits lock document: enforces at most one open visit per student
+    match /openVisits/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+
+      allow create: if !exists(/databases/$(database)/documents/openVisits/$(uid)) &&
+        request.resource.data.logId is string &&
+        request.resource.data.checkIn == request.time &&
+        (
+          (isOwner(uid) && isActiveUser(uid)) ||
+          isStaff()
+        );
+
+      allow update: if false;
+
+      allow delete: if (isOwner(uid) || isStaff()) &&
+        (
+          !existsAfter(/databases/$(database)/documents/attendance/$(resource.data.logId)) ||
+          getAfter(/databases/$(database)/documents/attendance/$(resource.data.logId)).data.checkOut == request.time
+        );
+    }
+
+    // Attendance logs: immutable checkIn and studentId; checkOut stamped once by server time
+    match /attendance/{logId} {
+      allow read: if isStaff() || (isSignedIn() && resource.data.studentId == request.auth.uid);
+
+      allow create: if request.resource.data.checkOut == null &&
+        request.resource.data.checkIn == request.time &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.studentId is string &&
+        request.resource.data.logDate is string &&
+        request.resource.data.logDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        validPurpose(request.resource.data.purpose) &&
+        existsAfter(/databases/$(database)/documents/openVisits/$(request.resource.data.studentId)) &&
+        getAfter(/databases/$(database)/documents/openVisits/$(request.resource.data.studentId)).data.logId == logId &&
+        (
+          (isOwner(request.resource.data.studentId) && isActiveUser(request.auth.uid)) ||
+          isStaff()
+        );
+
+      allow update: if (
+        isStaff() &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.checkIn == resource.data.checkIn &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        validPurpose(request.resource.data.purpose) &&
+        (
+          request.resource.data.checkOut == resource.data.checkOut ||
+          (resource.data.checkOut == null && request.resource.data.checkOut == request.time)
+        )
+      ) || (
+        isSignedIn() &&
+        resource.data.studentId == request.auth.uid &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.checkIn == resource.data.checkIn &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['purpose']) &&
+            validPurpose(request.resource.data.purpose)
+          ) ||
+          (
+            resource.data.checkOut == null &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOut']) &&
+            request.resource.data.checkOut == request.time &&
+            !existsAfter(/databases/$(database)/documents/openVisits/$(request.auth.uid))
+          )
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // Staff roles: created manually in Firebase Console only
+    match /staff/{uid} {
+      allow get: if isOwner(uid);
+      allow list, write: if false;
+    }
+
+    // Lab configuration, notices, bays, and time slots
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+
+    match /notices/{noticeId} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+
+    match /sections/{sectionId} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+
+    match /timeSlots/{slotId} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

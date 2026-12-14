@@ -107,7 +107,7 @@ export const BookingManagementPage: React.FC = () => {
   return (
     <AdminLayout
       title="Attendance Logs"
-      subtitle="Full history from Supabase attendance_logs displayed in Asia/Kolkata (IST, 12-hour format)"
+      subtitle="Full attendance history displayed in Asia/Kolkata (IST, 12-hour format)"
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -193,7 +193,7 @@ export const BookingManagementPage: React.FC = () => {
                 type="date"
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value)}
-                aria-label="Filter by log_date"
+                aria-label="Filter by date"
                 className="flex-1 px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-mono text-[#091426] focus:outline-none focus:border-[#091426]"
               />
               {hasActiveFilters && (
@@ -374,7 +374,7 @@ export const BookingManagementPage: React.FC = () => {
                 </dd>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-slate-500">log_date</dt>
+                <dt className="text-slate-500">Date (IST)</dt>
                 <dd className="font-mono text-[#091426]">{selectedBooking.date}</dd>
               </div>
               <div className="py-2.5 flex justify-between gap-4">

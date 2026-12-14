@@ -68,7 +68,7 @@ export const ManualCheckInPage: React.FC = () => {
 
     setDeskResult({
       ok: true,
-      message: `${selectedStudent?.name || 'Student'} checked in permanently in Supabase.`,
+      message: `${selectedStudent?.name || 'Student'} checked in permanently.`,
     });
     setPurpose('');
   };
@@ -89,7 +89,7 @@ export const ManualCheckInPage: React.FC = () => {
   return (
     <InChargeLayout
       title="Check-In / Check-Out Desk"
-      subtitle="Front-desk controls backed directly by Supabase students and attendance_logs"
+      subtitle="Front-desk controls backed directly by live student and attendance records"
       actions={
         <Link
           to="/register"
@@ -139,8 +139,7 @@ export const ManualCheckInPage: React.FC = () => {
                     Open Visits (Active Check-Ins)
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Rows where <code className="font-mono">check_out IS NULL</code> — click
-                    Check Out to close the same row
+                    Active open visits — click Check Out to close the visit
                   </p>
                 </div>
                 <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
@@ -270,8 +269,7 @@ export const ManualCheckInPage: React.FC = () => {
               <div>
                 <h2 className="text-sm font-bold text-[#091426]">Direct Desk Check-In</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Inserts only <code className="font-mono">student_id</code> and{' '}
-                  <code className="font-mono">purpose</code>
+                  Records student check-in with server timestamp
                 </p>
               </div>
             </div>

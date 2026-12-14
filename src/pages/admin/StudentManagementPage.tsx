@@ -85,7 +85,7 @@ export const StudentManagementPage: React.FC = () => {
   return (
     <AdminLayout
       title="Students Directory"
-      subtitle="Live records from Supabase students table (id, name, email, phone, created_at)"
+      subtitle="Live registered student directory (name, email, phone, registered date)"
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -218,7 +218,7 @@ export const StudentManagementPage: React.FC = () => {
                     <td colSpan={7} className="py-10 text-center text-slate-500">
                       <span className="inline-flex items-center gap-2">
                         <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
-                        <span>Loading students from Supabase…</span>
+                        <span>Loading students…</span>
                       </span>
                     </td>
                   </tr>
@@ -307,7 +307,7 @@ export const StudentManagementPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 shadow-xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-[#091426]">
-                Register Student in Supabase
+                Register New Student
               </h3>
               <button
                 type="button"
