@@ -876,28 +876,58 @@ app.use('/api', (_req, res) => {
 /* Vite Dev Middleware / Production Static Serving                            */
 /* ========================================================================== */
 
-async function startServer() {
-  if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
+let viteMiddleware: express.RequestHandler | null = null;
+let viteInitError: unknown = null;
+let viteReadyPromise: Promise<void> | null = null;
+
+function initFrontendMiddleware(): Promise<void> {
+  if (IS_PROD) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
+    return Promise.resolve();
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`InnoLab server listening on http://0.0.0.0:${PORT}`);
+  return (async () => {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    viteMiddleware = vite.middlewares as unknown as express.RequestHandler;
+  })().catch((err) => {
+    viteInitError = err;
+    console.error('Failed to initialize Vite dev middleware:', err);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start InnoLab server:', err);
+if (!IS_PROD) {
+  viteReadyPromise = initFrontendMiddleware();
+  app.use(async (req, res, next) => {
+    if (viteReadyPromise) {
+      await viteReadyPromise;
+    }
+    if (viteInitError) {
+      res.status(500).send('Frontend dev server failed to initialize.');
+      return;
+    }
+    if (viteMiddleware) {
+      viteMiddleware(req, res, next);
+      return;
+    }
+    next();
+  });
+} else {
+  void initFrontendMiddleware();
+}
+
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`InnoLab server listening on http://0.0.0.0:${PORT}`);
+});
+
+server.on('error', (err) => {
+  console.error('InnoLab server listen error:', err);
   process.exit(1);
 });
