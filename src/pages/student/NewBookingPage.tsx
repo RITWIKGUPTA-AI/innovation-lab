@@ -10,10 +10,13 @@ import {
   UserPlus,
   LogOut,
   Search,
+  Crosshair,
+  MapPin,
 } from 'lucide-react';
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
+import { verifyStudentGeofence } from '../../lib/geofence';
 import { getTodayDisplayDate } from '../../utils/dates';
 
 const MAX_PURPOSE_LENGTH = 250;
@@ -37,10 +40,12 @@ export const NewBookingPage: React.FC = () => {
     setCurrentStudentId,
     bookings,
     sections,
+    settings,
     checkIn,
     checkOutByLogId,
     saving,
     savingId,
+    isStaffAuthenticated,
   } = useLab();
 
   const initialSec = searchParams.get('section') || sections[0]?.id || 'robotics';
@@ -50,7 +55,15 @@ export const NewBookingPage: React.FC = () => {
   const [selectedSectionId, setSelectedSectionId] = useState(initialSec);
   const [purpose, setPurpose] = useState(initialReason.slice(0, MAX_PURPOSE_LENGTH));
   const [purposeTouched, setPurposeTouched] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [geofenceStatus, setGeofenceStatus] = useState<{
+    ok: boolean;
+    distanceMeters: number | null;
+    accuracyMeters: number | null;
+    message: string;
+    poorAccuracyWarning: string | null;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const filteredStudents = useMemo(() => {
@@ -78,7 +91,7 @@ export const NewBookingPage: React.FC = () => {
 
   const trimmedPurpose = purpose.trim();
   const isPurposeValid = trimmedPurpose.length >= MIN_PURPOSE_LENGTH;
-  const isBusy = submitting || saving;
+  const isBusy = locating || submitting || saving;
   const canCheckIn =
     Boolean(currentStudent) && !openVisit && isPurposeValid && !isBusy;
 
@@ -102,13 +115,45 @@ export const NewBookingPage: React.FC = () => {
       return;
     }
 
+    let checkInMethod: 'GPS' | 'Manual' = 'GPS';
+    let verifiedGeo = null;
+
+    if (isStaffAuthenticated) {
+      checkInMethod = 'Manual';
+    } else {
+      setGeofenceStatus(null);
+      setLocating(true);
+      const geoResult = await verifyStudentGeofence({
+        latitude: settings.latitude,
+        longitude: settings.longitude,
+        geofenceRadiusMeters: settings.geofenceRadiusMeters,
+      });
+      setLocating(false);
+
+      setGeofenceStatus({
+        ok: geoResult.allowed,
+        distanceMeters: geoResult.distanceMeters,
+        accuracyMeters: geoResult.accuracyMeters,
+        message: geoResult.message,
+        poorAccuracyWarning: geoResult.poorAccuracyWarning,
+      });
+
+      if (!geoResult.allowed || !geoResult.geo) {
+        setError(geoResult.message);
+        return;
+      }
+
+      verifiedGeo = geoResult.geo;
+    }
+
     setSubmitting(true);
     const res = await checkIn({
       studentId: currentStudent.id,
       purpose: trimmedPurpose,
       sectionId: selectedSection?.id,
       sectionName: selectedSection?.name,
-      checkInMethod: 'Direct',
+      checkInMethod,
+      geo: verifiedGeo,
     });
     setSubmitting(false);
 
@@ -141,6 +186,26 @@ export const NewBookingPage: React.FC = () => {
       backTo="/student/dashboard"
     >
       <form onSubmit={handleCheckIn} className="space-y-6" noValidate>
+        {!settings.locationConfigured && (
+          <div
+            role="status"
+            className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3.5 flex items-start gap-2.5 text-xs text-amber-900"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Lab GPS location not configured yet</p>
+              <p className="mt-0.5 leading-relaxed">
+                Placeholder coordinates (
+                <span className="font-mono">
+                  {settings.latitude.toFixed(4)}, {settings.longitude.toFixed(4)}
+                </span>
+                ) are currently active. An admin must save the lab&apos;s location under{' '}
+                <strong>Admin → Lab Settings</strong> before students can check in accurately.
+              </p>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -150,6 +215,19 @@ export const NewBookingPage: React.FC = () => {
             <div>
               <p className="font-semibold">Check-In Blocked</p>
               <p className="mt-0.5 leading-relaxed">{error}</p>
+            </div>
+          </div>
+        )}
+
+        {geofenceStatus?.poorAccuracyWarning && (
+          <div
+            role="status"
+            className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3.5 flex items-start gap-2.5 text-xs text-amber-900"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Low GPS Accuracy Detected</p>
+              <p className="mt-0.5 leading-relaxed">{geofenceStatus.poorAccuracyWarning}</p>
             </div>
           </div>
         )}
@@ -240,6 +318,7 @@ export const NewBookingPage: React.FC = () => {
                     onChange={(e) => {
                       setCurrentStudentId(e.target.value);
                       setError(null);
+                      setGeofenceStatus(null);
                     }}
                     disabled={isBusy}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#091426] focus:outline-none focus:ring-2 focus:ring-teal-600/15 focus:border-teal-600"
@@ -432,12 +511,40 @@ export const NewBookingPage: React.FC = () => {
               </dl>
             </div>
 
-            <div className="text-xs text-slate-500 flex items-start gap-2 pt-3 border-t border-slate-100">
-              <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
-              <span>
-                Check-in time is stamped by the server and displayed in IST (12-hour
-                format).
-              </span>
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              {!isStaffAuthenticated ? (
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#091426]">
+                      <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                      <span>GPS Geofence Check</span>
+                    </span>
+                    <span className="font-mono font-semibold text-[#091426] tabular-nums">
+                      ≤ {settings.geofenceRadiusMeters}m
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    High-accuracy device GPS is verified automatically when you tap Check In.
+                  </p>
+                  {geofenceStatus && geofenceStatus.distanceMeters !== null && (
+                    <p
+                      className={`text-[11px] font-mono font-semibold pt-1 border-t border-slate-200 ${
+                        geofenceStatus.ok ? 'text-emerald-700' : 'text-red-700'
+                      }`}
+                    >
+                      Last reading: {geofenceStatus.distanceMeters}m from lab (±
+                      {geofenceStatus.accuracyMeters ?? 0}m)
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                  <span>
+                    Staff desk check-in active. Check-in time is stamped by the server in IST.
+                  </span>
+                </div>
+              )}
             </div>
 
             <button
@@ -448,13 +555,21 @@ export const NewBookingPage: React.FC = () => {
               {isBusy ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Recording Check-In…</span>
+                  <span>
+                    {locating ? 'Verifying Lab GPS…' : 'Recording Check-In…'}
+                  </span>
                 </>
               ) : openVisit ? (
                 <span>Already Checked In (Check Out First)</span>
+              ) : isStaffAuthenticated ? (
+                <>
+                  <span>Confirm Desk Check-In</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
               ) : (
                 <>
-                  <span>Confirm Check-In</span>
+                  <Crosshair className="w-4 h-4 text-teal-400" />
+                  <span>Verify GPS &amp; Check In</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

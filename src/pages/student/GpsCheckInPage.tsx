@@ -5,6 +5,7 @@ import {
   Shield,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   LogOut,
   Loader2,
   MapPinOff,
@@ -12,25 +13,7 @@ import {
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab, GeoReading } from '../../context/LabContext';
-
-function haversineMeters(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371000;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-}
+import { verifyStudentGeofence } from '../../lib/geofence';
 
 export const GpsCheckInPage: React.FC = () => {
   const { bookingId } = useParams();
@@ -44,6 +27,7 @@ export const GpsCheckInPage: React.FC = () => {
     checkIn,
     checkOutByLogId,
     saving,
+    isStaffAuthenticated,
   } = useLab();
 
   const targetFromParam = bookingId
@@ -71,6 +55,7 @@ export const GpsCheckInPage: React.FC = () => {
   const [gpsStatus, setGpsStatus] = useState<{
     distance: number | null;
     note: string;
+    accuracyWarning?: string | null;
     ok: boolean;
   } | null>(null);
   const [lastGeo, setLastGeo] = useState<GeoReading | null>(null);
@@ -79,7 +64,7 @@ export const GpsCheckInPage: React.FC = () => {
   const isBusy = locating || saving;
 
   const performCheckIn = async (
-    method: 'GPS' | 'Direct' = 'Direct',
+    method: 'GPS' | 'Manual' = 'GPS',
     geoReading: GeoReading | null = lastGeo
   ) => {
     setError(null);
@@ -113,7 +98,7 @@ export const GpsCheckInPage: React.FC = () => {
     navigate(`/student/confirmation/${res.data.id}`);
   };
 
-  const handleVerifyAndCheckIn = () => {
+  const handleVerifyAndCheckIn = async () => {
     setError(null);
     if (!activeStudent) {
       setError('Please select a registered student first.');
@@ -124,65 +109,31 @@ export const GpsCheckInPage: React.FC = () => {
       return;
     }
 
-    if (!('geolocation' in navigator)) {
-      setGpsStatus({
-        distance: null,
-        note: 'Browser geolocation unavailable — recording direct check-in.',
-        ok: false,
-      });
-      void performCheckIn('Direct', null);
+    setLocating(true);
+    const result = await verifyStudentGeofence({
+      latitude: settings.latitude,
+      longitude: settings.longitude,
+      geofenceRadiusMeters: settings.geofenceRadiusMeters,
+    });
+    setLocating(false);
+
+    if (result.geo) {
+      setLastGeo(result.geo);
+    }
+
+    setGpsStatus({
+      distance: result.distanceMeters,
+      note: result.message,
+      accuracyWarning: result.poorAccuracyWarning,
+      ok: result.allowed,
+    });
+
+    if (!result.allowed || !result.geo) {
+      setError(result.message);
       return;
     }
 
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const dist = haversineMeters(
-          pos.coords.latitude,
-          pos.coords.longitude,
-          settings.latitude,
-          settings.longitude
-        );
-        const withinGeofence = dist <= settings.geofenceRadiusMeters;
-        const geoReading: GeoReading = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy || 0),
-          distanceMeters: dist,
-          withinGeofence,
-        };
-        setLastGeo(geoReading);
-        setGpsStatus({
-          distance: dist,
-          note: withinGeofence
-            ? `Verified within ${settings.geofenceRadiusMeters}m lab perimeter (${dist}m).`
-            : `Measured ${dist}m from configured lab coordinates (limit ${settings.geofenceRadiusMeters}m).`,
-          ok: withinGeofence,
-        });
-        setLocating(false);
-
-        if (!withinGeofence) {
-          setError(
-            `You are ${dist}m away from the lab (allowed radius: ${settings.geofenceRadiusMeters}m). Move closer or use Direct Desk Check-In below.`
-          );
-          return;
-        }
-
-        void performCheckIn('GPS', geoReading);
-      },
-      (geoErr) => {
-        setLocating(false);
-        setGpsStatus({
-          distance: null,
-          note:
-            geoErr.code === 1
-              ? 'Location permission denied. You can still use Direct Check-In below.'
-              : 'Could not read GPS signal indoors. Use Direct Check-In below.',
-          ok: false,
-        });
-      },
-      { timeout: 4000, enableHighAccuracy: true }
-    );
+    await performCheckIn('GPS', result.geo);
   };
 
   const handleCheckOut = async () => {
@@ -201,12 +152,33 @@ export const GpsCheckInPage: React.FC = () => {
     <StudentLayout
       headerVariant="back"
       backTitle="GPS Check-in & Check-out"
-      backSubtitle="Record permanent attendance with IST 12-hour timestamps"
+      backSubtitle="Record permanent attendance with 15m geofence verification"
       backTo="/student/dashboard"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Primary Verification Card */}
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+          {!settings.locationConfigured && (
+            <div
+              role="status"
+              className="mb-5 p-3.5 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <div>
+                <p className="font-semibold">Lab location not configured yet</p>
+                <p className="mt-0.5 leading-relaxed">
+                  An admin has not saved the Innovation Lab&apos;s exact GPS coordinates
+                  yet. Placeholder coordinates (
+                  <span className="font-mono">
+                    {settings.latitude.toFixed(4)}, {settings.longitude.toFixed(4)}
+                  </span>
+                  ) are currently active — ask an admin to set the lab location under{' '}
+                  <strong>Admin → Lab Settings</strong>.
+                </p>
+              </div>
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -311,7 +283,11 @@ export const GpsCheckInPage: React.FC = () => {
                 </h2>
                 <p className="text-sm text-slate-500 mt-1.5 max-w-md mx-auto leading-relaxed">
                   Checking in <strong className="text-[#091426]">{activeStudent.name}</strong>.
-                  Enter the visit purpose below, then sample GPS or check in directly.
+                  You must be within{' '}
+                  <strong className="font-mono text-[#091426]">
+                    {settings.geofenceRadiusMeters}m
+                  </strong>{' '}
+                  of the Innovation Lab to check in.
                 </p>
               </div>
 
@@ -339,33 +315,41 @@ export const GpsCheckInPage: React.FC = () => {
                 </div>
 
                 {gpsStatus && (
-                  <div
-                    className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
-                      gpsStatus.ok
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : 'bg-amber-50 border-amber-200 text-amber-800'
-                    }`}
-                  >
-                    {gpsStatus.ok ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-                    ) : (
-                      <MapPinOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <div className="space-y-2">
+                    <div
+                      className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
+                        gpsStatus.ok
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-amber-50 border-amber-200 text-amber-800'
+                      }`}
+                    >
+                      {gpsStatus.ok ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                      ) : (
+                        <MapPinOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                      )}
+                      <span>{gpsStatus.note}</span>
+                    </div>
+                    {gpsStatus.accuracyWarning && (
+                      <div className="p-3 rounded-lg border bg-amber-50 border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                        <span>{gpsStatus.accuracyWarning}</span>
+                      </div>
                     )}
-                    <span>{gpsStatus.note}</span>
                   </div>
                 )}
 
                 <button
                   type="button"
                   disabled={isBusy || purpose.trim().length < 3}
-                  onClick={handleVerifyAndCheckIn}
+                  onClick={() => void handleVerifyAndCheckIn()}
                   className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#162442] disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   {isBusy ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span>
-                        {locating ? 'Reading GPS Coordinates…' : 'Saving Check-In…'}
+                        {locating ? 'Verifying GPS Location…' : 'Saving Check-In…'}
                       </span>
                     </>
                   ) : (
@@ -376,17 +360,20 @@ export const GpsCheckInPage: React.FC = () => {
                   )}
                 </button>
 
-                <button
-                  type="button"
-                  disabled={isBusy || purpose.trim().length < 3}
-                  onClick={() => void performCheckIn('Direct', lastGeo)}
-                  className="w-full py-2.5 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-[#091426] transition-colors"
-                >
-                  Direct Desk Check-In (Skip GPS indoors)
-                </button>
+                {isStaffAuthenticated && (
+                  <button
+                    type="button"
+                    disabled={isBusy || purpose.trim().length < 3}
+                    onClick={() => void performCheckIn('Manual', lastGeo)}
+                    className="w-full py-2.5 px-4 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-[#091426] transition-colors"
+                  >
+                    Staff Desk Override Check-In
+                  </button>
+                )}
 
                 <p className="text-[11px] text-center text-slate-400">
-                  Check-out is unavailable until this student has an open visit.
+                  High-accuracy GPS verification is required within{' '}
+                  {settings.geofenceRadiusMeters}m of the Innovation Lab.
                 </p>
               </div>
             </div>

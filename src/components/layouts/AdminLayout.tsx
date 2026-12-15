@@ -14,6 +14,7 @@ import {
   Home,
   ClipboardList,
   Loader2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { BrandMark } from '../common/BrandMark';
 import { useLab } from '../../context/LabContext';
@@ -33,6 +34,7 @@ const ADMIN_NAV = [
   { label: 'Time Slots', path: '/admin/slots', icon: Clock },
   { label: 'Lab Settings', path: '/admin/settings', icon: Settings },
   { label: 'Reports & Analytics', path: '/admin/reports', icon: BarChart3 },
+  { label: 'Google Sheets', path: '/admin/sheets', icon: FileSpreadsheet },
 ];
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({

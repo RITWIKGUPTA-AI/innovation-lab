@@ -84,6 +84,10 @@ export interface Booking {
   createdAt: string; // attendance_logs.created_at (UTC)
   sectionName: string;
   durationLabel: string;
+  checkInMethod?: string;
+  geoDistanceMeters?: number;
+  geoAccuracyMeters?: number;
+  geoVerifiedAt?: string;
 }
 
 export interface LabNotice {
@@ -101,6 +105,7 @@ export interface LabSettings {
   geofenceRadiusMeters: number;
   latitude: number;
   longitude: number;
+  locationConfigured?: boolean;
   checkInWindowMinutes: number;
   maxActiveBookingsPerStudent: number;
   advanceBookingDays: number;
@@ -115,3 +120,15 @@ export interface ToastMessage {
   description?: string;
   variant: 'success' | 'error' | 'info';
 }
+
+export interface GoogleSheetsConfig {
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  spreadsheetUrl: string;
+  permanentSheetName: string;
+  dailySheetName: string;
+  lastPermanentSyncAt?: string;
+  lastDailySyncAt?: string;
+  lastSyncedBy?: string;
+}
+

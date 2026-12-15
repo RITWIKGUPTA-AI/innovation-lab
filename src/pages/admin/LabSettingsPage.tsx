@@ -1,12 +1,24 @@
-import React, { useState } from 'react';
-import { Save, Megaphone, Trash2, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  Save,
+  Megaphone,
+  Trash2,
+  CheckCircle2,
+  Crosshair,
+  AlertTriangle,
+  AlertCircle,
+  Loader2,
+  MapPin,
+} from 'lucide-react';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useLab } from '../../context/LabContext';
+import { captureCurrentLabCoordinates } from '../../lib/geofence';
 
 export const LabSettingsPage: React.FC = () => {
   const {
     settings,
     updateSettings,
+    updateLabLocation,
     notices,
     addNotice,
     toggleNoticeActive,
@@ -15,6 +27,13 @@ export const LabSettingsPage: React.FC = () => {
 
   const [form, setForm] = useState(settings);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [locatingLab, setLocatingLab] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locationNotice, setLocationNotice] = useState<{
+    message: string;
+    warning?: string | null;
+  } | null>(null);
 
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeMessage, setNoticeMessage] = useState('');
@@ -22,11 +41,68 @@ export const LabSettingsPage: React.FC = () => {
     'maintenance'
   );
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  useEffect(() => {
+    setForm(settings);
+  }, [settings]);
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateSettings(form);
+    if (savingSettings) return;
+    setLocationError(null);
+    setSavingSettings(true);
+    const res = await updateSettings(form);
+    setSavingSettings(false);
+    if (!res.ok) {
+      setLocationError(res.error || 'Could not save lab settings.');
+      return;
+    }
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 3000);
+  };
+
+  const handleUseCurrentLocation = async () => {
+    if (locatingLab || savingSettings) return;
+    setLocationError(null);
+    setLocationNotice(null);
+    setLocatingLab(true);
+
+    const capture = await captureCurrentLabCoordinates();
+    if (!capture.ok || capture.latitude === undefined || capture.longitude === undefined) {
+      setLocatingLab(false);
+      setLocationError(capture.error || 'Could not capture current GPS location.');
+      return;
+    }
+
+    const radius =
+      Number.isFinite(form.geofenceRadiusMeters) && form.geofenceRadiusMeters >= 1
+        ? form.geofenceRadiusMeters
+        : 15;
+
+    const nextForm = {
+      ...form,
+      latitude: capture.latitude,
+      longitude: capture.longitude,
+      geofenceRadiusMeters: radius,
+      locationConfigured: true,
+    };
+    setForm(nextForm);
+
+    const saveRes = await updateLabLocation({
+      latitude: capture.latitude,
+      longitude: capture.longitude,
+      geofenceRadiusMeters: radius,
+    });
+    setLocatingLab(false);
+
+    if (!saveRes.ok) {
+      setLocationError(saveRes.error || 'Failed to save lab coordinates.');
+      return;
+    }
+
+    setLocationNotice({
+      message: `Saved lab coordinates (${capture.latitude.toFixed(6)}, ${capture.longitude.toFixed(6)}) with ±${capture.accuracyMeters ?? 0}m GPS accuracy.`,
+      warning: capture.poorAccuracyWarning,
+    });
   };
 
   const handlePublishNotice = (e: React.FormEvent) => {
@@ -50,7 +126,7 @@ export const LabSettingsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Main Settings Form */}
         <form
-          onSubmit={handleSaveSettings}
+          onSubmit={(e) => void handleSaveSettings(e)}
           className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6"
         >
           {savedBanner && (
@@ -60,15 +136,100 @@ export const LabSettingsPage: React.FC = () => {
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>
-                Lab settings saved and applied across Student &amp; In-Charge portals.
+                Lab settings saved to Firestore (`settings/labConfig`) and applied across Student &amp; In-Charge portals.
               </span>
             </div>
           )}
 
           <div>
-            <h2 className="text-sm font-bold text-[#091426] pb-2.5 border-b border-slate-100">
-              GPS Geofence &amp; Location
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <h2 className="text-sm font-bold text-[#091426]">
+                GPS Geofence &amp; Location
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                  settings.locationConfigured
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                <MapPin className="w-3 h-3" />
+                {settings.locationConfigured ? 'Lab Location Saved' : 'Placeholder Active'}
+              </span>
+            </div>
+
+            {!settings.locationConfigured && (
+              <div
+                role="status"
+                className="mt-3 p-3.5 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900"
+              >
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Innovation Lab coordinates not configured yet</p>
+                  <p className="mt-0.5 leading-relaxed">
+                    Currently using placeholder default coordinates (
+                    <span className="font-mono">28.4595, 77.0266</span>) with a{' '}
+                    <span className="font-mono">{form.geofenceRadiusMeters}m</span> radius.
+                    Stand inside the Innovation Lab and click{' '}
+                    <strong>Use My Current Location as Lab Location</strong> or enter the
+                    exact coordinates below.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {locationError && (
+              <div
+                role="alert"
+                className="mt-3 p-3.5 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-800"
+              >
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{locationError}</span>
+              </div>
+            )}
+
+            {locationNotice && (
+              <div className="mt-3 space-y-2">
+                <div
+                  role="status"
+                  className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2 text-xs text-emerald-800"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{locationNotice.message}</span>
+                </div>
+                {locationNotice.warning && (
+                  <div
+                    role="status"
+                    className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2 text-xs text-amber-900"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{locationNotice.warning}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => void handleUseCurrentLocation()}
+                disabled={locatingLab || savingSettings}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-teal-200 bg-teal-50/70 hover:bg-teal-100/70 disabled:opacity-60 text-xs font-semibold text-[#091426] transition-colors"
+              >
+                {locatingLab ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-teal-700" />
+                    <span>Capturing High-Accuracy GPS…</span>
+                  </>
+                ) : (
+                  <>
+                    <Crosshair className="w-4 h-4 text-teal-700" />
+                    <span>Use My Current Location as Lab Location</span>
+                  </>
+                )}
+              </button>
+            </div>
+
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-[#091426] mb-1.5">
@@ -76,7 +237,7 @@ export const LabSettingsPage: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  min={10}
+                  min={5}
                   max={500}
                   value={form.geofenceRadiusMeters}
                   onChange={(e) =>
@@ -91,7 +252,7 @@ export const LabSettingsPage: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  step="0.0001"
+                  step="any"
                   value={form.latitude}
                   onChange={(e) =>
                     setForm({ ...form, latitude: Number(e.target.value) })
@@ -105,7 +266,7 @@ export const LabSettingsPage: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  step="0.0001"
+                  step="any"
                   value={form.longitude}
                   onChange={(e) =>
                     setForm({ ...form, longitude: Number(e.target.value) })

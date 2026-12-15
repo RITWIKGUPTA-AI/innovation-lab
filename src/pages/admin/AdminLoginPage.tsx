@@ -17,6 +17,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { AuthBackdropLayout } from '../../components/layouts/AuthBackdropLayout';
+import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
 import { useLab } from '../../context/LabContext';
 
 type StaffDestination = 'admin' | 'incharge';
@@ -41,6 +42,7 @@ export const AdminLoginPage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   const {
     signIn,
+    signInWithGoogle,
     requestPasswordReset,
     isStaffAuthenticated,
     authLoading,
@@ -60,6 +62,7 @@ export const AdminLoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,17 +77,18 @@ export const AdminLoginPage: React.FC = () => {
     setError(null);
 
     const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password.trim();
     if (!cleanEmail) {
       setError('Please enter your staff email address.');
       return;
     }
-    if (!password) {
+    if (!cleanPassword) {
       setError('Please enter your password.');
       return;
     }
 
     setSubmitting(true);
-    const res = await signIn(cleanEmail, password);
+    const res = await signIn(cleanEmail, cleanPassword);
     setSubmitting(false);
 
     if (!res.ok) {
@@ -92,6 +96,22 @@ export const AdminLoginPage: React.FC = () => {
       return;
     }
 
+    navigate(getSafeStaffRedirect(requestedFrom, destination), { replace: true });
+  };
+
+  const handleGoogleSignIn = async (forceRedirect = false) => {
+    if (submitting || googleSubmitting) return;
+    setError(null);
+    setGoogleSubmitting(true);
+    const res = await signInWithGoogle(forceRedirect ? { forceRedirect: true } : undefined);
+    if (res.redirecting) {
+      return;
+    }
+    setGoogleSubmitting(false);
+    if (!res.ok) {
+      setError(res.error || 'Google sign-in failed.');
+      return;
+    }
     navigate(getSafeStaffRedirect(requestedFrom, destination), { replace: true });
   };
 
@@ -298,9 +318,19 @@ export const AdminLoginPage: React.FC = () => {
               className="mt-4 p-3.5 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="font-semibold">Sign In Error</p>
-                <p className="mt-0.5 leading-relaxed">{displayError}</p>
+                <p className="mt-0.5 leading-relaxed break-words">{displayError}</p>
+                {displayError.toLowerCase().includes('popup') && (
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogleSignIn(true)}
+                    disabled={submitting || googleSubmitting}
+                    className="mt-2 font-semibold text-[#091426] underline hover:text-teal-700"
+                  >
+                    Try Google redirect sign-in instead →
+                  </button>
+                )}
               </div>
             </motion.div>
           )}
@@ -393,7 +423,7 @@ export const AdminLoginPage: React.FC = () => {
             <motion.button
               whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
               type="submit"
-              disabled={submitting}
+              disabled={submitting || googleSubmitting}
               className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] disabled:bg-slate-400 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               {submitting ? (
@@ -411,6 +441,23 @@ export const AdminLoginPage: React.FC = () => {
               )}
             </motion.button>
           </form>
+
+          <div className="my-4 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              or
+            </span>
+            <div className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <div className="flex justify-center">
+            <GoogleSignInButton
+              onClick={() => void handleGoogleSignIn()}
+              loading={googleSubmitting}
+              disabled={submitting}
+              label="Sign in with Google"
+            />
+          </div>
         </div>
 
         <div className="mt-5 pt-4 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">

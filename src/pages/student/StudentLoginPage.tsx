@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AuthBackdropLayout } from '../../components/layouts/AuthBackdropLayout';
+import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
 import { useLab } from '../../context/LabContext';
 
 function getSafeStudentRedirect(from: unknown): string {
@@ -34,10 +35,12 @@ export const StudentLoginPage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   const {
     studentSignIn,
+    studentSignInWithGoogle,
     requestPasswordReset,
     isAuthenticated,
     isStaffAuthenticated,
     authLoading,
+    authError,
     sections,
     settings,
   } = useLab();
@@ -46,6 +49,12 @@ export const StudentLoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [googlePendingProfile, setGooglePendingProfile] = useState<{
+    name: string;
+    email: string;
+  } | null>(null);
+  const [googlePhone, setGooglePhone] = useState('');
   const [resetting, setResetting] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,17 +81,18 @@ export const StudentLoginPage: React.FC = () => {
     setError(null);
 
     const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password.trim();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Please enter your registered email address.');
       return;
     }
-    if (!password) {
+    if (!cleanPassword) {
       setError('Please enter your password.');
       return;
     }
 
     setSubmitting(true);
-    const res = await studentSignIn(cleanEmail, password);
+    const res = await studentSignIn(cleanEmail, cleanPassword);
     setSubmitting(false);
 
     if (!res.ok) {
@@ -91,6 +101,53 @@ export const StudentLoginPage: React.FC = () => {
     }
 
     setPassword('');
+    navigate(getSafeStudentRedirect(requestedFrom), { replace: true });
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (submitting || googleSubmitting) return;
+    setError(null);
+    setGoogleSubmitting(true);
+    const res = await studentSignInWithGoogle();
+    if (res.redirecting) {
+      return;
+    }
+    setGoogleSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.error || 'Google sign-in failed.');
+      return;
+    }
+
+    if (res.data?.needsPhoneCompletion && res.data.googleProfile) {
+      setGooglePendingProfile({
+        name: res.data.googleProfile.name,
+        email: res.data.googleProfile.email,
+      });
+      return;
+    }
+
+    navigate(getSafeStudentRedirect(requestedFrom), { replace: true });
+  };
+
+  const handleCompleteGooglePhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!googlePendingProfile || googleSubmitting) return;
+    setError(null);
+    setGoogleSubmitting(true);
+    const res = await studentSignInWithGoogle({
+      phone: googlePhone,
+      name: googlePendingProfile.name,
+    });
+    setGoogleSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.error || 'Could not complete registration.');
+      return;
+    }
+
+    setGooglePendingProfile(null);
+    setGooglePhone('');
     navigate(getSafeStudentRedirect(requestedFrom), { replace: true });
   };
 
@@ -113,7 +170,7 @@ export const StudentLoginPage: React.FC = () => {
     setResetMessage('If an account exists for that email, a reset link has been sent.');
   };
 
-  const displayError = error;
+  const displayError = error || authError;
   const showLegacyNotice = Boolean(
     displayError &&
       displayError.toLowerCase().includes('invalid email or password')
@@ -383,7 +440,7 @@ export const StudentLoginPage: React.FC = () => {
             <motion.button
               whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
               type="submit"
-              disabled={submitting}
+              disabled={submitting || googleSubmitting}
               className="w-full py-3 px-4 rounded-lg bg-[#091426] hover:bg-[#132544] disabled:bg-slate-400 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               {submitting ? (
@@ -399,6 +456,65 @@ export const StudentLoginPage: React.FC = () => {
               )}
             </motion.button>
           </form>
+
+          {googlePendingProfile ? (
+            <form
+              onSubmit={handleCompleteGooglePhone}
+              className="mt-5 p-4 rounded-xl bg-teal-50/70 border border-teal-200 space-y-3"
+            >
+              <div>
+                <p className="text-xs font-bold text-[#091426]">
+                  Complete your student profile
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Signed in as <strong>{googlePendingProfile.email}</strong>. Enter your
+                  phone number once to finish registration.
+                </p>
+              </div>
+              <input
+                type="tel"
+                value={googlePhone}
+                onChange={(e) => setGooglePhone(e.target.value)}
+                placeholder="10-digit mobile number"
+                required
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-[#091426]"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={googleSubmitting}
+                  className="flex-1 py-2 px-3 rounded-lg bg-[#091426] hover:bg-[#132544] text-white text-xs font-semibold"
+                >
+                  {googleSubmitting ? 'Saving…' : 'Complete & Enter Portal'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGooglePendingProfile(null)}
+                  className="py-2 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-600"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  or
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+              <div className="flex justify-center">
+                <GoogleSignInButton
+                  onClick={() => void handleGoogleSignIn()}
+                  loading={googleSubmitting}
+                  disabled={submitting}
+                  label="Sign in with Google"
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-3 text-xs">

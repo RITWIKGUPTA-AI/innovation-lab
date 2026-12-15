@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Calendar,
   Search,
@@ -9,6 +10,7 @@ import {
   LogOut,
   Loader2,
   ClipboardList,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { InChargeLayout } from '../../components/layouts/InChargeLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -140,6 +142,13 @@ export const DailySchedulePage: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${dailySheetLoading ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
+          <Link
+            to="/admin/sheets"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#091426] whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
+            <span>Google Sheets</span>
+          </Link>
           <button
             type="button"
             onClick={handleExportCsv}

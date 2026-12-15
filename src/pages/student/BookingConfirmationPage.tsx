@@ -16,7 +16,7 @@ import {
 import { StudentLayout } from '../../components/layouts/StudentLayout';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useLab } from '../../context/LabContext';
-import { parseUtcTimestamp } from '../../utils/dates';
+import { formatIstDateTime12h, parseUtcTimestamp } from '../../utils/dates';
 
 function escapeIcsText(value: string): string {
   return value
@@ -142,6 +142,14 @@ export const BookingConfirmationPage: React.FC = () => {
       `Duration          : ${booking.durationLabel}`,
       `Purpose of Visit  : ${booking.purpose}`,
       `Status            : ${booking.status}`,
+      ...(booking.geoDistanceMeters !== undefined
+        ? [
+            `GPS Distance      : ${booking.geoDistanceMeters}m from lab (±${booking.geoAccuracyMeters ?? 0}m)`,
+          ]
+        : []),
+      ...(booking.geoVerifiedAt
+        ? [`GPS Verified At   : ${formatIstDateTime12h(booking.geoVerifiedAt)}`]
+        : []),
     ];
 
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
@@ -353,6 +361,22 @@ export const BookingConfirmationPage: React.FC = () => {
                 {booking.purpose}
               </dd>
             </div>
+            {booking.geoDistanceMeters !== undefined && (
+              <div className="py-3 flex items-center justify-between gap-4">
+                <dt className="text-slate-500 shrink-0">GPS Verification</dt>
+                <dd className="font-mono font-semibold text-emerald-700 tabular-nums text-right">
+                  {booking.geoDistanceMeters}m from lab (±{booking.geoAccuracyMeters ?? 0}m)
+                </dd>
+              </div>
+            )}
+            {booking.geoVerifiedAt && (
+              <div className="py-3 flex items-center justify-between gap-4">
+                <dt className="text-slate-500 shrink-0">GPS Verified At</dt>
+                <dd className="font-mono text-xs text-[#091426] tabular-nums text-right">
+                  {formatIstDateTime12h(booking.geoVerifiedAt)}
+                </dd>
+              </div>
+            )}
           </dl>
 
           <div className="no-print mt-6 pt-5 border-t border-slate-100 space-y-2.5">

@@ -84,6 +84,12 @@ export const InChargeLayout: React.FC<InChargeLayoutProps> = ({
               Student Portal
             </Link>
             <Link
+              to="/admin/sheets"
+              className="text-xs font-medium text-slate-500 hover:text-[#091426] whitespace-nowrap"
+            >
+              Google Sheets
+            </Link>
+            <Link
               to="/admin/dashboard"
               className="text-xs font-medium text-slate-500 hover:text-[#091426] whitespace-nowrap"
             >
@@ -151,6 +157,12 @@ export const InChargeLayout: React.FC<InChargeLayoutProps> = ({
             className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-50 border border-slate-200 text-slate-600 whitespace-nowrap shrink-0"
           >
             Student Portal
+          </Link>
+          <Link
+            to="/admin/sheets"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-50 border border-slate-200 text-slate-600 whitespace-nowrap shrink-0"
+          >
+            Google Sheets
           </Link>
           <Link
             to="/admin/dashboard"

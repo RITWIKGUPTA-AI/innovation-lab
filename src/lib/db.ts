@@ -1,10 +1,16 @@
 import {
+  Auth,
+  GoogleAuthProvider,
   User,
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   deleteUser,
+  getRedirectResult,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import {
@@ -16,6 +22,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -25,10 +32,12 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  OperationType,
   auth,
   createSecondaryFirebaseSession,
   db,
   firebaseConfigError,
+  handleFirestoreError,
   isFirebaseConfigured,
 } from './firebase';
 import {
@@ -71,6 +80,9 @@ export interface DbAttendanceLog {
   section_id?: string;
   section_name?: string;
   check_in_method?: string;
+  geo_distance_meters?: number;
+  geo_accuracy_meters?: number;
+  geo_verified_at?: string;
 }
 
 export interface DbDailySheetRow {
@@ -86,6 +98,8 @@ export interface DbResult<T> {
   error: string | null;
   permissionDenied?: boolean;
   savedWithoutReadback?: boolean;
+  redirecting?: boolean;
+  rawError?: unknown;
 }
 
 export interface GeoReading {
@@ -94,6 +108,7 @@ export interface GeoReading {
   accuracy: number;
   distanceMeters: number;
   withinGeofence: boolean;
+  verifiedAt?: string;
 }
 
 export interface CheckInOptions {
@@ -163,6 +178,10 @@ function mapAttendanceDocToLog(id: string, data: Record<string, unknown>): DbAtt
   const checkIn = toIsoString(data.checkIn, new Date().toISOString());
   const checkOut = data.checkOut ? toIsoString(data.checkOut, '') || null : null;
   const createdAt = toIsoString(data.createdAt, checkIn);
+  const geo =
+    data.geo && typeof data.geo === 'object'
+      ? (data.geo as Record<string, unknown>)
+      : null;
   return {
     id,
     student_id: typeof data.studentId === 'string' ? data.studentId : '',
@@ -175,6 +194,12 @@ function mapAttendanceDocToLog(id: string, data: Record<string, unknown>): DbAtt
     section_name: typeof data.sectionName === 'string' ? data.sectionName : undefined,
     check_in_method:
       typeof data.checkInMethod === 'string' ? data.checkInMethod : undefined,
+    geo_distance_meters:
+      geo && typeof geo.distanceMeters === 'number' ? geo.distanceMeters : undefined,
+    geo_accuracy_meters:
+      geo && typeof geo.accuracy === 'number' ? geo.accuracy : undefined,
+    geo_verified_at:
+      geo && typeof geo.verifiedAt === 'string' ? geo.verifiedAt : undefined,
   };
 }
 
@@ -191,6 +216,23 @@ export function isPermissionDeniedError(err: unknown): boolean {
   );
 }
 
+function formatFirebaseErrorDetails(
+  hint: string,
+  code: string,
+  rawMessage: string
+): string {
+  const cleanCode = code.trim();
+  const cleanMsg = rawMessage.trim();
+  if (cleanCode && cleanMsg) {
+    return cleanMsg.includes(cleanCode)
+      ? `${hint} [${cleanCode}] — ${cleanMsg}`
+      : `${hint} [${cleanCode}: ${cleanMsg}]`;
+  }
+  if (cleanCode) return `${hint} [${cleanCode}]`;
+  if (cleanMsg) return `${hint} (${cleanMsg})`;
+  return hint;
+}
+
 export function formatSupabaseError(
   err: unknown,
   fallback = 'Database request failed.'
@@ -199,8 +241,8 @@ export function formatSupabaseError(
   if (typeof err === 'string') return err;
 
   const e = err as FirebaseLikeError;
-  const code = (e.code || '').toString().toLowerCase();
-  const message = (e.message || '').toString();
+  const code = (e.code || '').toString().trim().toLowerCase();
+  const message = (e.message || '').toString().trim();
   const combined = `${code} ${message}`.toLowerCase();
 
   if (code) {
@@ -213,31 +255,98 @@ export function formatSupabaseError(
     code === 'auth/user-not-found' ||
     code === 'auth/invalid-login-credentials'
   ) {
-    return 'Invalid email or password. Please check your credentials and try again.';
+    return formatFirebaseErrorDetails(
+      'Invalid email or password. Please check your credentials and try again.',
+      code,
+      message
+    );
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Email/Password sign-in is disabled in Firebase. Open Firebase Console → Build → Authentication → Sign-in method, enable Email/Password, and click Save.';
+    return formatFirebaseErrorDetails(
+      'This sign-in provider is disabled in Firebase Console → Authentication → Sign-in method. Enable it and click Save.',
+      code,
+      message
+    );
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'This app domain is not authorized for Firebase sign-in. Open Firebase Console → Authentication → Settings → Authorized domains and add this host.';
+    return formatFirebaseErrorDetails(
+      'This app domain is not authorized for Firebase sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.',
+      code,
+      message
+    );
+  }
+  if (code === 'auth/argument-error') {
+    return formatFirebaseErrorDetails(
+      'Firebase Auth rejected an invalid argument (check auth initialization, trimmed email/password, or popup resolver).',
+      code,
+      message
+    );
+  }
+  if (code === 'auth/popup-blocked') {
+    return formatFirebaseErrorDetails(
+      'Sign-in popup was blocked by your browser.',
+      code,
+      message
+    );
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return formatFirebaseErrorDetails(
+      'Google sign-in popup was closed before completing sign-in.',
+      code,
+      message
+    );
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return formatFirebaseErrorDetails(
+      'A previous sign-in popup request was cancelled.',
+      code,
+      message
+    );
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return formatFirebaseErrorDetails(
+      'Popup sign-in is not supported in this browser environment.',
+      code,
+      message
+    );
   }
   if (code === 'auth/missing-password') {
-    return 'Please enter your password.';
+    return formatFirebaseErrorDetails('Please enter your password.', code, message);
   }
   if (code === 'auth/user-disabled') {
-    return 'This account has been disabled. Contact lab staff.';
+    return formatFirebaseErrorDetails(
+      'This account has been disabled. Contact lab staff.',
+      code,
+      message
+    );
   }
   if (code === 'auth/email-already-in-use') {
-    return 'A student with this email address is already registered.';
+    return formatFirebaseErrorDetails(
+      'An account with this email address is already registered.',
+      code,
+      message
+    );
   }
   if (code === 'auth/weak-password') {
-    return 'Password is too weak. Please choose at least 6 characters.';
+    return formatFirebaseErrorDetails(
+      'Password is too weak. Please choose at least 6 characters.',
+      code,
+      message
+    );
   }
   if (code === 'auth/invalid-email') {
-    return 'Please enter a valid email address.';
+    return formatFirebaseErrorDetails(
+      'Please enter a valid email address.',
+      code,
+      message
+    );
   }
   if (code === 'auth/too-many-requests') {
-    return 'Too many attempts. Please wait a moment and try again.';
+    return formatFirebaseErrorDetails(
+      'Too many attempts. Please wait a moment and try again.',
+      code,
+      message
+    );
   }
   if (
     code === 'auth/network-request-failed' ||
@@ -245,40 +354,67 @@ export function formatSupabaseError(
     combined.includes('network request failed') ||
     combined.includes('failed to fetch')
   ) {
-    return 'Unable to reach Firebase. Check your internet connection and try again.';
+    return formatFirebaseErrorDetails(
+      'Unable to reach Firebase. Check your internet connection and try again.',
+      code,
+      message
+    );
   }
   if (isPermissionDeniedError(err)) {
-    return 'Permission denied by Firestore security rules. Please check your account permissions or contact lab staff.';
+    return formatFirebaseErrorDetails(
+      'Permission denied by Firestore security rules. Please check your account permissions or contact lab staff.',
+      code,
+      message
+    );
   }
   if (code === 'failed-precondition') {
-    return 'A required Firestore database index is still building or missing. Please deploy firestore.indexes.json and try again.';
+    return formatFirebaseErrorDetails(
+      'A required Firestore database index is still building or missing.',
+      code,
+      message
+    );
   }
   if (code === 'already-exists') {
-    return 'A matching record already exists in the database.';
+    return formatFirebaseErrorDetails(
+      'A matching record already exists in the database.',
+      code,
+      message
+    );
   }
   if (code === 'not-found') {
-    return 'The requested record could not be found.';
+    return formatFirebaseErrorDetails(
+      'The requested record could not be found.',
+      code,
+      message
+    );
   }
   if (code === 'unauthenticated') {
-    return 'Your session has expired. Please sign in again.';
+    return formatFirebaseErrorDetails(
+      'Your session has expired. Please sign in again.',
+      code,
+      message
+    );
   }
 
-  return message || fallback;
+  if (code && message) {
+    return message.includes(code) ? message : `${code}: ${message}`;
+  }
+  return code || message || fallback;
 }
 
 function ensureConfigured<T>(): DbResult<T> | null {
-  if (!isFirebaseConfigured || !auth || !db) {
+  if (!isFirebaseConfigured || !auth || !db || typeof auth.onAuthStateChanged !== 'function') {
     return {
       data: null,
-      error: firebaseConfigError || 'Firebase is not configured.',
+      error: firebaseConfigError || 'Firebase Auth or Firestore is not initialized.',
     };
   }
   return null;
 }
 
 function getReadyClients() {
-  if (!isFirebaseConfigured || !auth || !db) {
-    throw new Error(firebaseConfigError || 'Firebase is not configured.');
+  if (!isFirebaseConfigured || !auth || !db || typeof auth.onAuthStateChanged !== 'function') {
+    throw new Error(firebaseConfigError || 'Firebase Auth or Firestore is not initialized.');
   }
   return { auth, db };
 }
@@ -287,23 +423,111 @@ function getReadyClients() {
 /* Firebase Auth (Students & Staff Email/Password)                            */
 /* ========================================================================== */
 
+const GOOGLE_REDIRECT_PORTAL_KEY = 'innolab_google_redirect_portal';
+
+export function consumeGoogleRedirectPortal(): 'staff' | 'student' | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = window.sessionStorage.getItem(GOOGLE_REDIRECT_PORTAL_KEY);
+    window.sessionStorage.removeItem(GOOGLE_REDIRECT_PORTAL_KEY);
+    return val === 'staff' || val === 'student' ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+async function attemptGooglePopupWithRedirectFallback(
+  primaryAuth: Auth,
+  portal: 'staff' | 'student'
+): Promise<{ user?: User; redirecting?: boolean }> {
+  if (!primaryAuth || typeof primaryAuth.onAuthStateChanged !== 'function') {
+    throw new Error('Firebase Auth is not initialized.');
+  }
+
+  const googleProvider = new GoogleAuthProvider();
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+  try {
+    const cred = await signInWithPopup(
+      primaryAuth,
+      googleProvider,
+      browserPopupRedirectResolver
+    );
+    return { user: cred.user };
+  } catch (popupErr) {
+    const code = ((popupErr as FirebaseLikeError)?.code || '').toString().trim().toLowerCase();
+    const shouldFallbackToRedirect =
+      code === 'auth/popup-blocked' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      code === 'auth/internal-error' ||
+      code === 'auth/argument-error';
+
+    if (!shouldFallbackToRedirect) {
+      throw popupErr;
+    }
+
+    console.warn('[GoogleAuth] Popup failed, falling back to signInWithRedirect:', code);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(GOOGLE_REDIRECT_PORTAL_KEY, portal);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+
+    await signInWithRedirect(
+      primaryAuth,
+      googleProvider,
+      browserPopupRedirectResolver
+    );
+    return { redirecting: true };
+  }
+}
+
 export async function getCurrentSession(): Promise<
-  DbResult<{ session: AuthSessionSnapshot | null; user: User | null }>
+  DbResult<{
+    session: AuthSessionSnapshot | null;
+    user: User | null;
+    redirectPortal?: 'staff' | 'student' | null;
+  }>
 > {
   const cfgErr = ensureConfigured<{
     session: AuthSessionSnapshot | null;
     user: User | null;
+    redirectPortal?: 'staff' | 'student' | null;
   }>();
   if (cfgErr) return cfgErr;
 
   try {
     const { auth: primaryAuth } = getReadyClients();
     await primaryAuth.authStateReady();
-    const currentUser = primaryAuth.currentUser;
+    let redirectPortal: 'staff' | 'student' | null = null;
+    let redirectUser: User | null = null;
+
+    try {
+      const redirectResult = await getRedirectResult(
+        primaryAuth,
+        browserPopupRedirectResolver
+      );
+      if (redirectResult?.user) {
+        redirectUser = redirectResult.user;
+        redirectPortal = consumeGoogleRedirectPortal();
+      }
+    } catch (redirectErr) {
+      consumeGoogleRedirectPortal();
+      return {
+        data: null,
+        error: formatSupabaseError(redirectErr, 'Google redirect sign-in failed.'),
+      };
+    }
+
+    const currentUser = redirectUser || primaryAuth.currentUser;
     return {
       data: {
         session: currentUser ? { user: currentUser } : null,
         user: currentUser,
+        redirectPortal,
       },
       error: null,
     };
@@ -321,8 +545,41 @@ export function onAuthSessionChange(
   });
 }
 
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'ritwikgupta.302007@gmail.com';
+
+export function isSuperAdminEmail(email: string | null | undefined): boolean {
+  return (email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
+}
+
+async function ensureBootstrappedSuperAdminRecord(
+  firestore: Firestore,
+  user: User
+): Promise<StaffProfile> {
+  const rawName = (user.displayName || '').trim();
+  const name = rawName.length >= 2 ? rawName.slice(0, 120) : 'Super Admin';
+  const profile: StaffProfile = {
+    uid: user.uid,
+    role: 'admin',
+    name,
+    email: BOOTSTRAPPED_ADMIN_EMAIL,
+  };
+
+  try {
+    await setDoc(doc(firestore, 'staff', user.uid), {
+      role: 'admin',
+      name: profile.name,
+      email: BOOTSTRAPPED_ADMIN_EMAIL,
+    });
+  } catch (err) {
+    console.warn('[ensureBootstrappedSuperAdminRecord]', err);
+  }
+
+  return profile;
+}
+
 export async function fetchStaffProfile(
-  uid: string
+  uid: string,
+  userHint?: User | null
 ): Promise<DbResult<StaffProfile | null>> {
   const cfgErr = ensureConfigured<StaffProfile | null>();
   if (cfgErr) return cfgErr;
@@ -332,24 +589,68 @@ export async function fetchStaffProfile(
     return { data: null, error: null };
   }
 
+  const { auth: primaryAuth, db: firestore } = getReadyClients();
+  const activeUser =
+    userHint && userHint.uid === cleanUid
+      ? userHint
+      : primaryAuth.currentUser && primaryAuth.currentUser.uid === cleanUid
+      ? primaryAuth.currentUser
+      : null;
+  const isSuperAdmin = Boolean(activeUser && isSuperAdminEmail(activeUser.email));
+
   try {
-    const { db: firestore } = getReadyClients();
     const snap = await getDoc(doc(firestore, 'staff', cleanUid));
-    if (!snap.exists()) {
-      return { data: null, error: null };
+
+    if (isSuperAdmin && activeUser) {
+      if (snap.exists()) {
+        const raw = snap.data() as Record<string, unknown>;
+        const existingEmail =
+          typeof raw.email === 'string' ? raw.email.trim().toLowerCase() : '';
+        const existingName =
+          typeof raw.name === 'string' ? raw.name.trim() : '';
+        if (
+          raw.role === 'admin' &&
+          existingEmail === BOOTSTRAPPED_ADMIN_EMAIL &&
+          existingName.length >= 2
+        ) {
+          return {
+            data: {
+              uid: snap.id,
+              role: 'admin',
+              name: existingName,
+              email: BOOTSTRAPPED_ADMIN_EMAIL,
+            },
+            error: null,
+          };
+        }
+      }
+      const ensured = await ensureBootstrappedSuperAdminRecord(firestore, activeUser);
+      return { data: ensured, error: null };
     }
-    const raw = snap.data() as Record<string, unknown>;
-    const role: StaffRole = raw.role === 'incharge' ? 'incharge' : 'admin';
-    return {
-      data: {
-        uid: snap.id,
-        role,
-        name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Lab Staff',
-        email: typeof raw.email === 'string' ? raw.email.trim().toLowerCase() : '',
-      },
-      error: null,
-    };
+
+    if (snap.exists()) {
+      const raw = snap.data() as Record<string, unknown>;
+      const role: StaffRole = raw.role === 'incharge' ? 'incharge' : 'admin';
+      return {
+        data: {
+          uid: snap.id,
+          role,
+          name:
+            typeof raw.name === 'string' && raw.name.trim()
+              ? raw.name.trim()
+              : 'Lab Staff',
+          email: typeof raw.email === 'string' ? raw.email.trim().toLowerCase() : '',
+        },
+        error: null,
+      };
+    }
+
+    return { data: null, error: null };
   } catch (err) {
+    if (isSuperAdmin && activeUser) {
+      const ensured = await ensureBootstrappedSuperAdminRecord(firestore, activeUser);
+      return { data: ensured, error: null };
+    }
     if (isPermissionDeniedError(err)) {
       return { data: null, error: null };
     }
@@ -357,6 +658,79 @@ export async function fetchStaffProfile(
       data: null,
       error: formatSupabaseError(err, 'Could not verify staff permissions.'),
     };
+  }
+}
+
+export async function signInStaffWithGoogle(options?: {
+  forceRedirect?: boolean;
+}): Promise<
+  DbResult<{ session: AuthSessionSnapshot; user: User; staffProfile: StaffProfile }>
+> {
+  const cfgErr = ensureConfigured<{
+    session: AuthSessionSnapshot;
+    user: User;
+    staffProfile: StaffProfile;
+  }>();
+  if (cfgErr) return cfgErr;
+
+  try {
+    const { auth: primaryAuth } = getReadyClients();
+
+    let signedInUser: User | undefined;
+    if (options?.forceRedirect) {
+      const googleProvider = new GoogleAuthProvider();
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.setItem(GOOGLE_REDIRECT_PORTAL_KEY, 'staff');
+        } catch {
+          // Ignore sessionStorage errors
+        }
+      }
+      await signInWithRedirect(
+        primaryAuth,
+        googleProvider,
+        browserPopupRedirectResolver
+      );
+      return { data: null, error: null, redirecting: true };
+    } else {
+      const googleRes = await attemptGooglePopupWithRedirectFallback(primaryAuth, 'staff');
+      if (googleRes.redirecting) {
+        return { data: null, error: null, redirecting: true };
+      }
+      signedInUser = googleRes.user;
+    }
+
+    if (!signedInUser) {
+      return {
+        data: null,
+        error: 'Google sign-in did not return a user account.',
+      };
+    }
+
+    const staffRes = await fetchStaffProfile(signedInUser.uid, signedInUser);
+    if (staffRes.error) {
+      await firebaseSignOut(primaryAuth);
+      return { data: null, error: staffRes.error };
+    }
+    if (!staffRes.data) {
+      await firebaseSignOut(primaryAuth);
+      return {
+        data: null,
+        error:
+          'This Google account does not have staff or admin access. Students should use the Student Login page.',
+      };
+    }
+    return {
+      data: {
+        session: { user: signedInUser },
+        user: signedInUser,
+        staffProfile: staffRes.data,
+      },
+      error: null,
+    };
+  } catch (err) {
+    return { data: null, error: formatSupabaseError(err, 'Google sign-in failed.') };
   }
 }
 
@@ -371,18 +745,19 @@ export async function signInWithEmail(
   }>();
   if (cfgErr) return cfgErr;
 
-  const cleanEmail = email.trim().toLowerCase();
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const cleanPassword = typeof password === 'string' ? password.trim() : '';
   if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
     return { data: null, error: 'Please enter a valid staff email address.' };
   }
-  if (!password) {
+  if (!cleanPassword) {
     return { data: null, error: 'Please enter your password.' };
   }
 
   try {
     const { auth: primaryAuth } = getReadyClients();
-    const cred = await signInWithEmailAndPassword(primaryAuth, cleanEmail, password);
-    const staffRes = await fetchStaffProfile(cred.user.uid);
+    const cred = await signInWithEmailAndPassword(primaryAuth, cleanEmail, cleanPassword);
+    const staffRes = await fetchStaffProfile(cred.user.uid, cred.user);
     if (staffRes.error) {
       await firebaseSignOut(primaryAuth);
       return { data: null, error: staffRes.error };
@@ -515,11 +890,18 @@ async function createUserProfileBatch(
       } catch {
         // Ignore follow-up check errors
       }
+      return {
+        data: null,
+        error: formatSupabaseError(err, 'Could not save student profile.'),
+        permissionDenied: true,
+        rawError: err,
+      };
     }
     return {
       data: null,
       error: formatSupabaseError(err, 'Could not save student profile.'),
       permissionDenied: isPermissionDeniedError(err),
+      rawError: err,
     };
   }
 }
@@ -530,13 +912,16 @@ export async function fetchStudents(): Promise<DbResult<DbStudent[]>> {
 
   try {
     const { db: firestore } = getReadyClients();
-    const q = query(collection(firestore, 'users'), orderBy('createdAt', 'desc'));
+    const q = query(collection(firestore, 'users'), orderBy('createdAt', 'desc'), limit(500));
     const snap = await getDocs(q);
     const list = snap.docs.map((d) =>
       mapUserDocToStudent(d.id, d.data() as Record<string, unknown>)
     );
     return { data: list, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.LIST, 'users');
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Could not load students list.'),
@@ -565,6 +950,9 @@ export async function fetchStudentById(studentId: string): Promise<DbResult<DbSt
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.GET, `users/${cleanId}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Could not load student record.'),
@@ -747,18 +1135,23 @@ export async function registerStudentWithStaffPermission(payload: {
     const secVerify = await createSecondaryFirebaseSession();
     cleanupVerify = secVerify.cleanup;
 
+    const cleanStaffPassword =
+      typeof payload.staffPassword === 'string' ? payload.staffPassword.trim() : '';
     const staffCred = await signInWithEmailAndPassword(
       secVerify.auth,
       cleanStaffEmail,
-      payload.staffPassword
+      cleanStaffPassword
     );
     const staffSnap = await getDoc(doc(secVerify.db, 'staff', staffCred.user.uid));
-    if (!staffSnap.exists()) {
+    if (!staffSnap.exists() && !isSuperAdminEmail(staffCred.user.email)) {
       return {
         data: null,
         error: 'The provided credentials do not belong to an authorized staff member.',
         permissionDenied: true,
       };
+    }
+    if (isSuperAdminEmail(staffCred.user.email) && !staffSnap.exists()) {
+      await ensureBootstrappedSuperAdminRecord(secVerify.db, staffCred.user);
     }
 
     await secVerify.cleanup();
@@ -770,7 +1163,7 @@ export async function registerStudentWithStaffPermission(payload: {
       const primaryCred = await signInWithEmailAndPassword(
         primaryAuth,
         cleanStaffEmail,
-        payload.staffPassword
+        cleanStaffPassword
       );
       activeStaffUser = primaryCred.user;
     }
@@ -908,6 +1301,9 @@ export async function updateStudentRecord(
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${cleanId}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to update student details.'),
@@ -926,13 +1322,16 @@ export async function fetchAttendanceLogs(): Promise<DbResult<DbAttendanceLog[]>
 
   try {
     const { db: firestore } = getReadyClients();
-    const q = query(collection(firestore, 'attendance'), orderBy('checkIn', 'desc'));
+    const q = query(collection(firestore, 'attendance'), orderBy('checkIn', 'desc'), limit(500));
     const snap = await getDocs(q);
     const logs = snap.docs.map((d) =>
       mapAttendanceDocToLog(d.id, d.data() as Record<string, unknown>)
     );
     return { data: logs, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.LIST, 'attendance');
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Could not load attendance logs.'),
@@ -957,7 +1356,8 @@ export async function fetchAttendanceLogsForStudent(
     const q = query(
       collection(firestore, 'attendance'),
       where('studentId', '==', cleanId),
-      orderBy('checkIn', 'desc')
+      orderBy('checkIn', 'desc'),
+      limit(200)
     );
     const snap = await getDocs(q);
     const logs = snap.docs.map((d) =>
@@ -972,7 +1372,8 @@ export async function fetchAttendanceLogsForStudent(
         const { db: firestore } = getReadyClients();
         const fallbackQ = query(
           collection(firestore, 'attendance'),
-          where('studentId', '==', cleanId)
+          where('studentId', '==', cleanId),
+          limit(200)
         );
         const snap = await getDocs(fallbackQ);
         const logs = snap.docs
@@ -980,11 +1381,17 @@ export async function fetchAttendanceLogsForStudent(
           .sort((a, b) => b.check_in.localeCompare(a.check_in));
         return { data: logs, error: null };
       } catch (innerErr) {
+        if (isPermissionDeniedError(innerErr)) {
+          handleFirestoreError(innerErr, OperationType.LIST, 'attendance');
+        }
         return {
           data: null,
           error: formatSupabaseError(innerErr, 'Could not load your attendance history.'),
         };
       }
+    }
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.LIST, 'attendance');
     }
     return {
       data: null,
@@ -1037,6 +1444,9 @@ export async function getOpenVisitForStudent(
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.GET, `openVisits/${cleanId}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Could not verify existing open visit.'),
@@ -1185,6 +1595,7 @@ export async function checkInStudent(
       } catch {
         // Ignore follow-up check error
       }
+      handleFirestoreError(err, OperationType.CREATE, 'attendance');
     }
     return {
       data: null,
@@ -1269,6 +1680,9 @@ export async function checkOutLogById(logId: string): Promise<DbResult<DbAttenda
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.UPDATE, `attendance/${cleanLogId}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to save check-out time.'),
@@ -1312,6 +1726,9 @@ export async function updateAttendancePurpose(
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.UPDATE, `attendance/${cleanLogId}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to update purpose.'),
@@ -1337,42 +1754,42 @@ export async function fetchDailySheet(
 
   try {
     const { db: firestore } = getReadyClients();
-    let docs;
+    let docs: DbAttendanceLog[];
+    const nameByLogId = new Map<string, string>();
+
     try {
       const q = query(
         collection(firestore, 'attendance'),
         where('logDate', '==', cleanDate),
-        orderBy('checkIn', 'desc')
+        orderBy('checkIn', 'desc'),
+        limit(500)
       );
       const snap = await getDocs(q);
-      docs = snap.docs.map((d) =>
-        mapAttendanceDocToLog(d.id, d.data() as Record<string, unknown>)
-      );
+      docs = snap.docs.map((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        if (typeof raw.studentName === 'string' && raw.studentName.trim()) {
+          nameByLogId.set(d.id, raw.studentName.trim());
+        }
+        return mapAttendanceDocToLog(d.id, raw);
+      });
     } catch (innerErr) {
       const code = (innerErr as FirebaseLikeError)?.code?.toLowerCase();
       if (code !== 'failed-precondition') throw innerErr;
       const fallbackQ = query(
         collection(firestore, 'attendance'),
-        where('logDate', '==', cleanDate)
+        where('logDate', '==', cleanDate),
+        limit(500)
       );
       const snap = await getDocs(fallbackQ);
       docs = snap.docs
-        .map((d) => mapAttendanceDocToLog(d.id, d.data() as Record<string, unknown>))
+        .map((d) => {
+          const raw = d.data() as Record<string, unknown>;
+          if (typeof raw.studentName === 'string' && raw.studentName.trim()) {
+            nameByLogId.set(d.id, raw.studentName.trim());
+          }
+          return mapAttendanceDocToLog(d.id, raw);
+        })
         .sort((a, b) => b.check_in.localeCompare(a.check_in));
-    }
-
-    // Read snapshot studentName directly from each attendance doc when present
-    const qRaw = query(
-      collection(firestore, 'attendance'),
-      where('logDate', '==', cleanDate)
-    );
-    const rawSnap = await getDocs(qRaw);
-    const nameByLogId = new Map<string, string>();
-    for (const d of rawSnap.docs) {
-      const raw = d.data() as Record<string, unknown>;
-      if (typeof raw.studentName === 'string' && raw.studentName.trim()) {
-        nameByLogId.set(d.id, raw.studentName.trim());
-      }
     }
 
     const rows: DbDailySheetRow[] = docs.map((log) => ({
@@ -1385,6 +1802,9 @@ export async function fetchDailySheet(
 
     return { data: rows, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.LIST, 'attendance');
+    }
     return {
       data: null,
       error: formatSupabaseError(err, `Could not load daily sheet for ${cleanDate}.`),
@@ -1406,9 +1826,10 @@ export async function registerStudentAccount(payload: {
   const cfgErr = ensureConfigured<{ student: DbStudent; alreadyRegistered?: boolean }>();
   if (cfgErr) return cfgErr;
 
-  const cleanName = payload.name.trim();
-  const cleanEmail = payload.email.trim().toLowerCase();
-  const cleanPhone = payload.phone.trim();
+  const cleanName = typeof payload.name === 'string' ? payload.name.trim() : '';
+  const cleanEmail = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  const cleanPhone = typeof payload.phone === 'string' ? payload.phone.trim() : '';
+  const cleanPassword = typeof payload.password === 'string' ? payload.password.trim() : '';
 
   if (cleanName.length < 2) {
     return { data: null, error: 'Student name must be at least 2 characters long.' };
@@ -1416,11 +1837,18 @@ export async function registerStudentAccount(payload: {
   if (!EMAIL_PATTERN.test(cleanEmail)) {
     return { data: null, error: 'Please enter a valid email address.' };
   }
+  if (isSuperAdminEmail(cleanEmail)) {
+    return {
+      data: null,
+      error:
+        'This email is reserved for the lab super admin. Please sign in on the Staff & Admin Login page.',
+    };
+  }
   const phoneDigits = cleanPhone.replace(/\D/g, '');
-  if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+  if (phoneDigits.length < 7 || phoneDigits.length > 15 || cleanPhone.length > 30) {
     return { data: null, error: 'Please enter a valid phone number (7–15 digits).' };
   }
-  if (payload.password.length < 6) {
+  if (cleanPassword.length < 6) {
     return { data: null, error: 'Password must be at least 6 characters long.' };
   }
 
@@ -1430,7 +1858,7 @@ export async function registerStudentAccount(payload: {
     const cred = await createUserWithEmailAndPassword(
       primaryAuth,
       cleanEmail,
-      payload.password
+      cleanPassword
     );
 
     const batchRes = await createUserProfileBatch(firestore, cred.user.uid, {
@@ -1445,6 +1873,9 @@ export async function registerStudentAccount(payload: {
         await deleteUser(cred.user);
       } catch {
         // Ignore cleanup failure
+      }
+      if (batchRes.permissionDenied && batchRes.rawError) {
+        handleFirestoreError(batchRes.rawError, OperationType.WRITE, `users/${cred.user.uid}`);
       }
       return {
         data: null,
@@ -1492,6 +1923,13 @@ export async function registerStudentAccount(payload: {
         });
         if (healRes.error || !healRes.data) {
           await firebaseSignOut(primaryAuth);
+          if (healRes.permissionDenied && healRes.rawError) {
+            handleFirestoreError(
+              healRes.rawError,
+              OperationType.WRITE,
+              `users/${signInCred.user.uid}`
+            );
+          }
           return {
             data: null,
             error: healRes.error || 'Could not complete student registration.',
@@ -1527,6 +1965,144 @@ export async function registerStudentAccount(payload: {
   }
 }
 
+export async function signInStudentWithGoogle(payload?: {
+  phone?: string;
+  name?: string;
+}): Promise<
+  DbResult<{
+    student?: DbStudent;
+    logs?: DbAttendanceLog[];
+    needsPhoneCompletion?: boolean;
+    googleProfile?: { uid: string; name: string; email: string };
+  }>
+> {
+  const cfgErr = ensureConfigured<{
+    student?: DbStudent;
+    logs?: DbAttendanceLog[];
+    needsPhoneCompletion?: boolean;
+    googleProfile?: { uid: string; name: string; email: string };
+  }>();
+  if (cfgErr) return cfgErr;
+
+  try {
+    const { auth: primaryAuth, db: firestore } = getReadyClients();
+    let user = primaryAuth.currentUser;
+
+    if (!user || !payload?.phone) {
+      const googleRes = await attemptGooglePopupWithRedirectFallback(
+        primaryAuth,
+        'student'
+      );
+      if (googleRes.redirecting) {
+        return { data: null, error: null, redirecting: true };
+      }
+      user = googleRes.user ?? null;
+    }
+
+    if (!user) {
+      return {
+        data: null,
+        error: 'Google sign-in did not return a user account.',
+      };
+    }
+
+    if (isSuperAdminEmail(user.email)) {
+      await ensureBootstrappedSuperAdminRecord(firestore, user);
+      await firebaseSignOut(primaryAuth);
+      return {
+        data: null,
+        error:
+          'This email belongs to the lab super admin account. Please sign in on the Staff & Admin Login page.',
+      };
+    }
+
+    const userRef = doc(firestore, 'users', user.uid);
+    const userSnap = await getDoc(userRef);
+
+    if (userSnap.exists()) {
+      const userData = userSnap.data() as Record<string, unknown>;
+      if (userData.status === 'blocked') {
+        await firebaseSignOut(primaryAuth);
+        return {
+          data: null,
+          error: 'This student account is disabled. Contact lab staff.',
+        };
+      }
+      updateDoc(userRef, { lastLoginAt: serverTimestamp() }).catch(() => {});
+      const logsRes = await fetchAttendanceLogsForStudent(user.uid);
+      return {
+        data: {
+          student: mapUserDocToStudent(userSnap.id, userData),
+          logs: logsRes.data ?? [],
+        },
+        error: null,
+      };
+    }
+
+    const cleanEmail = (user.email || '').trim().toLowerCase();
+    const fallbackName =
+      payload?.name?.trim() ||
+      user.displayName?.trim() ||
+      (cleanEmail ? cleanEmail.split('@')[0] : 'Student');
+    const cleanPhone = (payload?.phone || '').trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
+
+    if (!cleanPhone) {
+      return {
+        data: {
+          needsPhoneCompletion: true,
+          googleProfile: {
+            uid: user.uid,
+            name: fallbackName,
+            email: cleanEmail,
+          },
+        },
+        error: null,
+      };
+    }
+
+    if (phoneDigits.length < 7 || phoneDigits.length > 15 || cleanPhone.length > 30) {
+      return {
+        data: null,
+        error: 'Please enter a valid phone number (7–15 digits).',
+      };
+    }
+
+    const batchRes = await createUserProfileBatch(firestore, user.uid, {
+      name: fallbackName.length >= 2 ? fallbackName : `${fallbackName} Student`,
+      email: cleanEmail,
+      phone: cleanPhone,
+    });
+
+    if (batchRes.error || !batchRes.data) {
+      if (batchRes.permissionDenied && batchRes.rawError) {
+        handleFirestoreError(batchRes.rawError, OperationType.WRITE, `users/${user.uid}`);
+      }
+      return {
+        data: null,
+        error: batchRes.error || 'Could not complete Google registration.',
+        permissionDenied: batchRes.permissionDenied,
+      };
+    }
+
+    return {
+      data: {
+        student: batchRes.data,
+        logs: [],
+      },
+      error: null,
+    };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, 'users');
+    }
+    return {
+      data: null,
+      error: formatSupabaseError(err, 'Google sign-in failed.'),
+    };
+  }
+}
+
 export async function loginStudentAccount(
   email: string,
   password: string
@@ -1534,22 +2110,23 @@ export async function loginStudentAccount(
   const cfgErr = ensureConfigured<{ student: DbStudent; logs: DbAttendanceLog[] }>();
   if (cfgErr) return cfgErr;
 
-  const cleanEmail = email.trim().toLowerCase();
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const cleanPassword = typeof password === 'string' ? password.trim() : '';
   if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
     return { data: null, error: 'Please enter a valid registered email address.' };
   }
-  if (!password) {
+  if (!cleanPassword) {
     return { data: null, error: 'Please enter your password.' };
   }
 
   try {
     const { auth: primaryAuth, db: firestore } = getReadyClients();
-    const cred = await signInWithEmailAndPassword(primaryAuth, cleanEmail, password);
+    const cred = await signInWithEmailAndPassword(primaryAuth, cleanEmail, cleanPassword);
     const userRef = doc(firestore, 'users', cred.user.uid);
     const userSnap = await getDoc(userRef);
 
     if (!userSnap.exists()) {
-      const staffRes = await fetchStaffProfile(cred.user.uid);
+      const staffRes = await fetchStaffProfile(cred.user.uid, cred.user);
       if (staffRes.data) {
         await firebaseSignOut(primaryAuth);
         return {
@@ -1642,6 +2219,13 @@ export async function fetchCurrentStudentAccount(): Promise<
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(
+        err,
+        OperationType.GET,
+        `users/${auth?.currentUser?.uid || 'current'}`
+      );
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Could not load your student account.'),
@@ -1730,6 +2314,13 @@ export async function updateCurrentStudentAccount(payload: {
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(
+        err,
+        OperationType.UPDATE,
+        `users/${auth?.currentUser?.uid || 'current'}`
+      );
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to update profile.'),
@@ -1794,22 +2385,75 @@ export interface PersistedLabConfig {
   notices: LabNotice[];
 }
 
-export async function fetchLabConfig(): Promise<DbResult<PersistedLabConfig>> {
+export async function fetchLabConfig(
+  isStaffCaller = false
+): Promise<DbResult<PersistedLabConfig>> {
   const cfgErr = ensureConfigured<PersistedLabConfig>();
   if (cfgErr) return cfgErr;
 
   try {
     const { db: firestore } = getReadyClients();
-    const [settingsSnap, sectionsSnap, slotsSnap, noticesSnap] = await Promise.all([
-      getDoc(doc(firestore, 'settings', 'lab')),
-      getDocs(collection(firestore, 'sections')),
-      getDocs(collection(firestore, 'timeSlots')),
-      getDocs(collection(firestore, 'notices')),
-    ]);
+    const noticesQuery = isStaffCaller
+      ? query(collection(firestore, 'notices'), limit(100))
+      : query(collection(firestore, 'notices'), where('active', '==', true), limit(50));
+    const sectionsQuery = isStaffCaller
+      ? query(collection(firestore, 'sections'), limit(50))
+      : query(
+          collection(firestore, 'sections'),
+          where('status', 'in', ['Open', 'Maintenance', 'Closed']),
+          limit(50)
+        );
+    const timeSlotsQuery = isStaffCaller
+      ? query(collection(firestore, 'timeSlots'), limit(50))
+      : query(
+          collection(firestore, 'timeSlots'),
+          where('enabled', 'in', [true, false]),
+          limit(50)
+        );
 
-    const settingsData = settingsSnap.exists()
-      ? ({ ...DEFAULT_LAB_SETTINGS, ...settingsSnap.data() } as LabSettings)
+    const [settingsSnap, labConfigSnap, sectionsSnap, slotsSnap, noticesSnap] =
+      await Promise.all([
+        getDoc(doc(firestore, 'settings', 'lab')),
+        getDoc(doc(firestore, 'settings', 'labConfig')),
+        getDocs(sectionsQuery),
+        getDocs(timeSlotsQuery),
+        getDocs(noticesQuery),
+      ]);
+
+    const labData = settingsSnap.exists()
+      ? (settingsSnap.data() as Partial<LabSettings>)
+      : {};
+    const labConfigData = labConfigSnap.exists()
+      ? (labConfigSnap.data() as Partial<LabSettings>)
       : null;
+
+    const locationConfigured = Boolean(
+      labConfigData &&
+        (labConfigData.locationConfigured ??
+          (typeof labConfigData.latitude === 'number' &&
+            typeof labConfigData.longitude === 'number'))
+    );
+
+    const settingsData: LabSettings | null =
+      settingsSnap.exists() || labConfigSnap.exists()
+        ? {
+            ...DEFAULT_LAB_SETTINGS,
+            ...labData,
+            latitude:
+              typeof labConfigData?.latitude === 'number'
+                ? labConfigData.latitude
+                : DEFAULT_LAB_SETTINGS.latitude,
+            longitude:
+              typeof labConfigData?.longitude === 'number'
+                ? labConfigData.longitude
+                : DEFAULT_LAB_SETTINGS.longitude,
+            geofenceRadiusMeters:
+              typeof labConfigData?.geofenceRadiusMeters === 'number'
+                ? labConfigData.geofenceRadiusMeters
+                : DEFAULT_LAB_SETTINGS.geofenceRadiusMeters,
+            locationConfigured,
+          }
+        : null;
 
     const sectionOrder = new Map(DEFAULT_SECTIONS.map((s, idx) => [s.id, idx]));
     const sectionsData =
@@ -1866,6 +2510,9 @@ export async function fetchLabConfig(): Promise<DbResult<PersistedLabConfig>> {
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.GET, 'settings/labConfig');
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Could not load lab configuration.'),
@@ -1909,6 +2556,9 @@ export async function seedStaffDefaultsIfEmpty(): Promise<void> {
       await batch.commit();
     }
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/lab');
+    }
     console.error('[seedStaffDefaultsIfEmpty]', err);
   }
 }
@@ -1923,9 +2573,83 @@ export async function saveLabSettingsDoc(
     await setDoc(doc(firestore, 'settings', 'lab'), settings, { merge: true });
     return { data: true, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/lab');
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to save lab settings.'),
+    };
+  }
+}
+
+export async function saveLabLocationConfigDoc(payload: {
+  latitude: number;
+  longitude: number;
+  geofenceRadiusMeters: number;
+}): Promise<DbResult<true>> {
+  const cfgErr = ensureConfigured<true>();
+  if (cfgErr) return cfgErr;
+
+  if (
+    !Number.isFinite(payload.latitude) ||
+    payload.latitude < -90 ||
+    payload.latitude > 90
+  ) {
+    return { data: null, error: 'Latitude must be between -90 and 90.' };
+  }
+  if (
+    !Number.isFinite(payload.longitude) ||
+    payload.longitude < -180 ||
+    payload.longitude > 180
+  ) {
+    return { data: null, error: 'Longitude must be between -180 and 180.' };
+  }
+  if (
+    !Number.isFinite(payload.geofenceRadiusMeters) ||
+    payload.geofenceRadiusMeters < 1 ||
+    payload.geofenceRadiusMeters > 5000
+  ) {
+    return { data: null, error: 'Allowed radius must be between 1 and 5000 meters.' };
+  }
+
+  try {
+    const { auth: primaryAuth, db: firestore } = getReadyClients();
+    const updatedBy =
+      primaryAuth.currentUser?.email || primaryAuth.currentUser?.uid || 'admin';
+    const docData = {
+      latitude: payload.latitude,
+      longitude: payload.longitude,
+      geofenceRadiusMeters: payload.geofenceRadiusMeters,
+      locationConfigured: true,
+      updatedBy,
+      updatedAt: serverTimestamp(),
+    };
+    await Promise.all([
+      setDoc(doc(firestore, 'settings', 'labConfig'), docData, { merge: true }),
+      setDoc(
+        doc(firestore, 'settings', 'lab'),
+        {
+          latitude: payload.latitude,
+          longitude: payload.longitude,
+          geofenceRadiusMeters: payload.geofenceRadiusMeters,
+          locationConfigured: true,
+        },
+        { merge: true }
+      ),
+    ]);
+    return { data: true, error: null };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/labConfig');
+    }
+    return {
+      data: null,
+      error: formatSupabaseError(
+        err,
+        'Failed to save Innovation Lab geofence coordinates. Only admins can update lab location.'
+      ),
+      permissionDenied: isPermissionDeniedError(err),
     };
   }
 }
@@ -1939,6 +2663,9 @@ export async function saveSectionDoc(section: LabSection): Promise<DbResult<true
     await setDoc(doc(firestore, 'sections', section.id), persistable, { merge: true });
     return { data: true, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, `sections/${section.id}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to save lab bay.'),
@@ -1954,6 +2681,9 @@ export async function saveTimeSlotDoc(slot: TimeSlot): Promise<DbResult<true>> {
     await setDoc(doc(firestore, 'timeSlots', slot.id), slot, { merge: true });
     return { data: true, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, `timeSlots/${slot.id}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to save time slot.'),
@@ -1983,6 +2713,9 @@ export async function addNoticeDoc(
       error: null,
     };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.CREATE, 'notices');
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to publish notice.'),
@@ -2001,6 +2734,9 @@ export async function toggleNoticeDoc(
     await updateDoc(doc(firestore, 'notices', noticeId), { active });
     return { data: true, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.UPDATE, `notices/${noticeId}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to update notice.'),
@@ -2016,9 +2752,142 @@ export async function deleteNoticeDoc(noticeId: string): Promise<DbResult<true>>
     await deleteDoc(doc(firestore, 'notices', noticeId));
     return { data: true, error: null };
   } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.DELETE, `notices/${noticeId}`);
+    }
     return {
       data: null,
       error: formatSupabaseError(err, 'Failed to delete notice.'),
     };
   }
 }
+
+/* ========================================================================== */
+/* Google Sheets Sync Configuration (settings/googleSheets)                   */
+/* ========================================================================== */
+
+export interface PersistedGoogleSheetsConfig {
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  spreadsheetUrl: string;
+  permanentSheetName: string;
+  dailySheetName: string;
+  lastPermanentSyncAt?: string;
+  lastDailySyncAt?: string;
+  lastSyncedBy?: string;
+}
+
+export async function fetchGoogleSheetsConfig(): Promise<
+  DbResult<PersistedGoogleSheetsConfig | null>
+> {
+  const cfgErr = ensureConfigured<PersistedGoogleSheetsConfig | null>();
+  if (cfgErr) return cfgErr;
+  try {
+    const { db: firestore } = getReadyClients();
+    const snap = await getDoc(doc(firestore, 'settings', 'googleSheets'));
+    if (!snap.exists()) {
+      return { data: null, error: null };
+    }
+    const raw = snap.data() as Record<string, unknown>;
+    const spreadsheetId =
+      typeof raw.spreadsheetId === 'string' ? raw.spreadsheetId.trim() : '';
+    if (!spreadsheetId) {
+      return { data: null, error: null };
+    }
+    return {
+      data: {
+        spreadsheetId,
+        spreadsheetTitle:
+          typeof raw.spreadsheetTitle === 'string' && raw.spreadsheetTitle.trim()
+            ? raw.spreadsheetTitle.trim()
+            : 'InnoLab Google Spreadsheet',
+        spreadsheetUrl:
+          typeof raw.spreadsheetUrl === 'string' && raw.spreadsheetUrl.trim()
+            ? raw.spreadsheetUrl.trim()
+            : `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+        permanentSheetName:
+          typeof raw.permanentSheetName === 'string' && raw.permanentSheetName.trim()
+            ? raw.permanentSheetName.trim()
+            : 'Permanent Students',
+        dailySheetName:
+          typeof raw.dailySheetName === 'string' && raw.dailySheetName.trim()
+            ? raw.dailySheetName.trim()
+            : 'Daily Attendance',
+        lastPermanentSyncAt:
+          typeof raw.lastPermanentSyncAt === 'string' ? raw.lastPermanentSyncAt : undefined,
+        lastDailySyncAt:
+          typeof raw.lastDailySyncAt === 'string' ? raw.lastDailySyncAt : undefined,
+        lastSyncedBy:
+          typeof raw.lastSyncedBy === 'string' ? raw.lastSyncedBy : undefined,
+      },
+      error: null,
+    };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.GET, 'settings/googleSheets');
+    }
+    return {
+      data: null,
+      error: formatSupabaseError(err, 'Could not load Google Sheets configuration.'),
+      permissionDenied: isPermissionDeniedError(err),
+    };
+  }
+}
+
+export async function saveGoogleSheetsConfig(
+  config: PersistedGoogleSheetsConfig
+): Promise<DbResult<PersistedGoogleSheetsConfig>> {
+  const cfgErr = ensureConfigured<PersistedGoogleSheetsConfig>();
+  if (cfgErr) return cfgErr;
+  try {
+    const { db: firestore } = getReadyClients();
+    const payload: Record<string, unknown> = {
+      spreadsheetId: config.spreadsheetId.trim(),
+      spreadsheetTitle: config.spreadsheetTitle.trim(),
+      spreadsheetUrl: config.spreadsheetUrl.trim(),
+      permanentSheetName: config.permanentSheetName.trim(),
+      dailySheetName: config.dailySheetName.trim(),
+      updatedAt: serverTimestamp(),
+    };
+    if (config.lastPermanentSyncAt) {
+      payload.lastPermanentSyncAt = config.lastPermanentSyncAt;
+    }
+    if (config.lastDailySyncAt) {
+      payload.lastDailySyncAt = config.lastDailySyncAt;
+    }
+    if (config.lastSyncedBy) {
+      payload.lastSyncedBy = config.lastSyncedBy;
+    }
+    await setDoc(doc(firestore, 'settings', 'googleSheets'), payload, { merge: true });
+    return { data: config, error: null };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/googleSheets');
+    }
+    return {
+      data: null,
+      error: formatSupabaseError(err, 'Failed to save Google Sheets configuration.'),
+      permissionDenied: isPermissionDeniedError(err),
+    };
+  }
+}
+
+export async function clearGoogleSheetsConfig(): Promise<DbResult<true>> {
+  const cfgErr = ensureConfigured<true>();
+  if (cfgErr) return cfgErr;
+  try {
+    const { db: firestore } = getReadyClients();
+    await deleteDoc(doc(firestore, 'settings', 'googleSheets'));
+    return { data: true, error: null };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      handleFirestoreError(err, OperationType.DELETE, 'settings/googleSheets');
+    }
+    return {
+      data: null,
+      error: formatSupabaseError(err, 'Failed to unlink Google Spreadsheet.'),
+      permissionDenied: isPermissionDeniedError(err),
+    };
+  }
+}
+

@@ -1,83 +1,88 @@
 import {
   FirebaseApp,
   deleteApp,
-  getApp,
   getApps,
   initializeApp,
 } from 'firebase/app';
 import {
   Auth,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   browserSessionPersistence,
   getAuth,
   inMemoryPersistence,
   indexedDBLocalPersistence,
   initializeAuth,
 } from 'firebase/auth';
-import { Firestore, getFirestore } from 'firebase/firestore';
+import {
+  Firestore,
+  doc,
+  getDocFromServer,
+  getFirestore,
+} from 'firebase/firestore';
+import appletFirebaseConfig from '../../firebase-applet-config.json';
 
-interface RuntimeFirebaseConfig {
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+interface AppletFirebaseConfig {
   apiKey?: string;
   authDomain?: string;
   projectId?: string;
   storageBucket?: string;
   messagingSenderId?: string;
   appId?: string;
+  firestoreDatabaseId?: string;
 }
 
-declare global {
-  interface Window {
-    __INNOLAB_FIREBASE_CONFIG__?: RuntimeFirebaseConfig;
-  }
-}
-
-function cleanConfigValue(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  return value.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
-}
-
-function readConfigValue(runtimeValue: string | undefined, envValue: unknown): string {
-  return cleanConfigValue(envValue) || cleanConfigValue(runtimeValue);
-}
-
-const runtimeConfig =
-  typeof window !== 'undefined' ? window.__INNOLAB_FIREBASE_CONFIG__ : undefined;
+const rawConfig = appletFirebaseConfig as AppletFirebaseConfig;
 
 const firebaseConfig = {
-  apiKey: readConfigValue(runtimeConfig?.apiKey, import.meta.env.VITE_FIREBASE_API_KEY),
-  authDomain: readConfigValue(
-    runtimeConfig?.authDomain,
-    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN
-  ),
-  projectId: readConfigValue(
-    runtimeConfig?.projectId,
-    import.meta.env.VITE_FIREBASE_PROJECT_ID
-  ),
-  storageBucket: readConfigValue(
-    runtimeConfig?.storageBucket,
-    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET
-  ),
-  messagingSenderId: readConfigValue(
-    runtimeConfig?.messagingSenderId,
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID
-  ),
-  appId: readConfigValue(runtimeConfig?.appId, import.meta.env.VITE_FIREBASE_APP_ID),
+  apiKey: rawConfig.apiKey || '',
+  authDomain: rawConfig.authDomain || '',
+  projectId: rawConfig.projectId || '',
+  storageBucket: rawConfig.storageBucket || '',
+  messagingSenderId: rawConfig.messagingSenderId || '',
+  appId: rawConfig.appId || '',
 };
 
-const missingFirebaseVars = [
-  !firebaseConfig.apiKey && 'VITE_FIREBASE_API_KEY',
-  !firebaseConfig.authDomain && 'VITE_FIREBASE_AUTH_DOMAIN',
-  !firebaseConfig.projectId && 'VITE_FIREBASE_PROJECT_ID',
-  !firebaseConfig.storageBucket && 'VITE_FIREBASE_STORAGE_BUCKET',
-  !firebaseConfig.messagingSenderId && 'VITE_FIREBASE_MESSAGING_SENDER_ID',
-  !firebaseConfig.appId && 'VITE_FIREBASE_APP_ID',
+const firestoreDatabaseId = rawConfig.firestoreDatabaseId || '(default)';
+
+const missingFirebaseFields = [
+  !firebaseConfig.apiKey && 'apiKey',
+  !firebaseConfig.authDomain && 'authDomain',
+  !firebaseConfig.projectId && 'projectId',
+  !firebaseConfig.appId && 'appId',
 ].filter((key): key is string => Boolean(key));
 
-export const isFirebaseConfigured = missingFirebaseVars.length === 0;
+export const isFirebaseConfigured = missingFirebaseFields.length === 0;
 
 export const firebaseConfigError = isFirebaseConfigured
   ? null
-  : `Missing Firebase environment variables (${missingFirebaseVars.join(', ')}). Add VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_MESSAGING_SENDER_ID, and VITE_FIREBASE_APP_ID in your project Settings / Environment Variables (or local .env file) and restart or republish the app.`;
+  : `Missing Firebase configuration (${missingFirebaseFields.join(', ')}) in firebase-applet-config.json.`;
 
 let firebaseApp: FirebaseApp | null = null;
 let auth: Auth | null = null;
@@ -98,16 +103,58 @@ if (isFirebaseConfigured) {
           browserSessionPersistence,
           inMemoryPersistence,
         ],
+        popupRedirectResolver: browserPopupRedirectResolver,
       });
     } catch {
       auth = getAuth(firebaseApp);
     }
   }
 
-  db = getFirestore(firebaseApp);
+  db = getFirestore(firebaseApp, firestoreDatabaseId);
 }
 
-export { firebaseApp, auth, db };
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
+      providerInfo:
+        auth?.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+async function testConnection(): Promise<void> {
+  if (!db) return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+
+if (typeof window !== 'undefined' && isFirebaseConfigured) {
+  void testConnection();
+}
+
+export { firebaseApp, auth, db, firestoreDatabaseId };
 
 export async function createSecondaryFirebaseSession(): Promise<{
   app: FirebaseApp;
@@ -124,7 +171,7 @@ export async function createSecondaryFirebaseSession(): Promise<{
   const secAuth = initializeAuth(secApp, {
     persistence: inMemoryPersistence,
   });
-  const secDb = getFirestore(secApp);
+  const secDb = getFirestore(secApp, firestoreDatabaseId);
 
   const cleanup = async () => {
     try {

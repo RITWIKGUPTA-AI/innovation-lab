@@ -16,12 +16,20 @@ import {
   Loader2,
 } from 'lucide-react';
 import { AuthBackdropLayout } from '../../components/layouts/AuthBackdropLayout';
+import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
 import { useLab } from '../../context/LabContext';
 
 export const StudentRegistrationPage: React.FC = () => {
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
-  const { registerStudent, sections, saving, students, isStaffAuthenticated } = useLab();
+  const {
+    registerStudent,
+    studentSignInWithGoogle,
+    sections,
+    saving,
+    students,
+    isStaffAuthenticated,
+  } = useLab();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -30,9 +38,15 @@ export const StudentRegistrationPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [consentChecked, setConsentChecked] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [googlePendingProfile, setGooglePendingProfile] = useState<{
+    name: string;
+    email: string;
+  } | null>(null);
+  const [googlePhone, setGooglePhone] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const isBusy = submitting || saving;
+  const isBusy = submitting || saving || googleSubmitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,25 +82,72 @@ export const StudentRegistrationPage: React.FC = () => {
     }
 
     setSubmitting(true);
-    const pwdToSend = password;
-    const result = await registerStudent({
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      password: isStaffAuthenticated ? undefined : pwdToSend,
-    });
-    setSubmitting(false);
+    try {
+      const pwdToSend = password;
+      const result = await registerStudent({
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        password: isStaffAuthenticated ? undefined : pwdToSend,
+      });
 
-    if (!result.ok) {
-      setError(result.error || 'Unable to register student.');
+      if (!result.ok) {
+        setError(result.error || 'Unable to register student.');
+        return;
+      }
+
+      setName('');
+      setEmail('');
+      setPhone('');
+      setPassword('');
+      navigate('/student/book', { replace: !isStaffAuthenticated });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleRegister = async () => {
+    if (isBusy) return;
+    setError(null);
+    setGoogleSubmitting(true);
+    const res = await studentSignInWithGoogle();
+    setGoogleSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.error || 'Google sign-in failed.');
       return;
     }
 
-    setName('');
-    setEmail('');
-    setPhone('');
-    setPassword('');
-    navigate('/student/book', { replace: !isStaffAuthenticated });
+    if (res.data?.needsPhoneCompletion && res.data.googleProfile) {
+      setGooglePendingProfile({
+        name: res.data.googleProfile.name,
+        email: res.data.googleProfile.email,
+      });
+      return;
+    }
+
+    navigate('/student/book', { replace: true });
+  };
+
+  const handleCompleteGooglePhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!googlePendingProfile || googleSubmitting) return;
+    setError(null);
+    setGoogleSubmitting(true);
+    const res = await studentSignInWithGoogle({
+      phone: googlePhone,
+      name: googlePendingProfile.name,
+    });
+    setGoogleSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.error || 'Could not complete registration.');
+      return;
+    }
+
+    setGooglePendingProfile(null);
+    setGooglePhone('');
+    navigate('/student/book', { replace: true });
   };
 
   const leftHero = (
@@ -409,6 +470,67 @@ export const StudentRegistrationPage: React.FC = () => {
             )}
           </motion.button>
         </form>
+
+        {!isStaffAuthenticated && (
+          googlePendingProfile ? (
+            <form
+              onSubmit={handleCompleteGooglePhone}
+              className="mt-5 p-4 rounded-xl bg-teal-50/70 border border-teal-200 space-y-3"
+            >
+              <div>
+                <p className="text-xs font-bold text-[#091426]">
+                  Complete your student profile
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Signed in as <strong>{googlePendingProfile.email}</strong>. Enter your
+                  phone number once to finish registration.
+                </p>
+              </div>
+              <input
+                type="tel"
+                value={googlePhone}
+                onChange={(e) => setGooglePhone(e.target.value)}
+                placeholder="10-digit mobile number"
+                required
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-[#091426]"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={googleSubmitting}
+                  className="flex-1 py-2 px-3 rounded-lg bg-[#091426] hover:bg-[#132544] text-white text-xs font-semibold"
+                >
+                  {googleSubmitting ? 'Saving…' : 'Complete & Book a Slot'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGooglePendingProfile(null)}
+                  className="py-2 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-600"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  or
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+              <div className="flex justify-center">
+                <GoogleSignInButton
+                  onClick={() => void handleGoogleRegister()}
+                  loading={googleSubmitting}
+                  disabled={submitting || saving}
+                  label="Register with Google"
+                />
+              </div>
+            </>
+          )
+        )}
 
         <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
           {isStaffAuthenticated ? (

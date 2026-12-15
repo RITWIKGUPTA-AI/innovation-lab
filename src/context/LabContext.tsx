@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import type { User } from 'firebase/auth';
 import {
   CheckInOptions,
   DbAttendanceLog,
@@ -33,11 +34,14 @@ import {
   registerStudentAccount,
   registerStudentRecord,
   registerStudentWithStaffPermission,
+  saveLabLocationConfigDoc,
   saveLabSettingsDoc,
   saveSectionDoc,
   saveTimeSlotDoc,
   seedStaffDefaultsIfEmpty,
   sendPasswordReset,
+  signInStaffWithGoogle,
+  signInStudentWithGoogle,
   signInWithEmail,
   signOutUser,
   toggleNoticeDoc,
@@ -78,6 +82,7 @@ interface ActionResult<T = undefined> {
   data?: T;
   permissionDenied?: boolean;
   savedWithoutReadback?: boolean;
+  redirecting?: boolean;
 }
 
 interface LabContextValue {
@@ -90,7 +95,18 @@ interface LabContextValue {
   isStudentSession: boolean;
   signingOut: boolean;
   signIn: (email: string, password: string) => Promise<ActionResult>;
+  signInWithGoogle: (options?: { forceRedirect?: boolean }) => Promise<ActionResult>;
   studentSignIn: (email: string, password: string) => Promise<ActionResult<DbStudent>>;
+  studentSignInWithGoogle: (payload?: {
+    phone?: string;
+    name?: string;
+  }) => Promise<
+    ActionResult<{
+      student?: DbStudent;
+      needsPhoneCompletion?: boolean;
+      googleProfile?: { uid: string; name: string; email: string };
+    }>
+  >;
   requestPasswordReset: (email: string) => Promise<ActionResult>;
   signOut: () => Promise<ActionResult>;
 
@@ -171,7 +187,12 @@ interface LabContextValue {
   toggleSlotEnabled: (slotId: string) => void;
   updateTimeSlot: (slotId: string, patch: Partial<TimeSlot>) => void;
   addTimeSlot: (slot: Omit<TimeSlot, 'id'>) => void;
-  updateSettings: (patch: Partial<LabSettings>) => void;
+  updateSettings: (patch: Partial<LabSettings>) => Promise<ActionResult>;
+  updateLabLocation: (payload: {
+    latitude: number;
+    longitude: number;
+    geofenceRadiusMeters: number;
+  }) => Promise<ActionResult>;
   addNotice: (notice: Omit<LabNotice, 'id' | 'createdAt'>) => void;
   toggleNoticeActive: (noticeId: string) => void;
   deleteNotice: (noticeId: string) => void;
@@ -356,7 +377,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fetchStudents(),
           fetchAttendanceLogs(),
           fetchDailySheet(targetDate),
-          fetchLabConfig(),
+          fetchLabConfig(true),
         ]);
 
         const errors: string[] = [];
@@ -436,7 +457,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let active = true;
 
     const resolveAuthenticatedUser = async (
-      user: { uid: string; email?: string | null } | null
+      user: User | null,
+      redirectPortal?: 'staff' | 'student' | null
     ) => {
       if (!active) return;
 
@@ -458,7 +480,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      const staffRes = await fetchStaffProfile(user.uid);
+      const staffRes = await fetchStaffProfile(user.uid, user);
       if (!active) return;
 
       if (staffRes.data) {
@@ -471,6 +493,18 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           })
         );
         setAuthError(null);
+        setAuthLoading(false);
+        return;
+      }
+
+      if (redirectPortal === 'staff') {
+        await signOutUser();
+        if (!active) return;
+        setAuthUser(null);
+        setStudentSessionId(null);
+        setAuthError(
+          'This Google account does not have staff or admin access. Students should use the Student Login page.'
+        );
         setAuthLoading(false);
         return;
       }
@@ -518,7 +552,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      await resolveAuthenticatedUser(res.data?.user ?? null);
+      await resolveAuthenticatedUser(res.data?.user ?? null, res.data?.redirectPortal ?? null);
     })();
 
     const unsubscribe = onAuthSessionChange((_session, user) => {
@@ -573,6 +607,35 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true };
   }, []);
 
+  const signInWithGoogle: LabContextValue['signInWithGoogle'] = useCallback(
+    async (options) => {
+      setAuthError(null);
+      suppressAuthFlashRef.current = true;
+      const res = await signInStaffWithGoogle(options);
+      if (res.redirecting) {
+        suppressAuthFlashRef.current = false;
+        return { ok: true, redirecting: true };
+      }
+      if (res.error || !res.data) {
+        suppressAuthFlashRef.current = false;
+        const msg = res.error || 'Unable to sign in with Google.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
+      }
+      setStudentSessionId(null);
+      setAuthUser(
+        buildAuthProfile({
+          uid: res.data.user.uid,
+          email: res.data.user.email,
+          displayName: res.data.staffProfile.name,
+        })
+      );
+      suppressAuthFlashRef.current = false;
+      return { ok: true };
+    },
+    []
+  );
+
   const studentSignIn: LabContextValue['studentSignIn'] = useCallback(
     async (email, password) => {
       setAuthError(null);
@@ -593,11 +656,58 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLastCreatedLogId(logs[0]?.id ?? null);
       suppressAuthFlashRef.current = false;
 
-      const cfgRes = await fetchLabConfig();
+      const cfgRes = await fetchLabConfig(false);
       if (cfgRes.data) {
         applyPersistedConfig(cfgRes.data);
       }
       return { ok: true, data: student };
+    },
+    [applyPersistedConfig]
+  );
+
+  const studentSignInWithGoogle: LabContextValue['studentSignInWithGoogle'] = useCallback(
+    async (payload) => {
+      setAuthError(null);
+      suppressAuthFlashRef.current = true;
+      const res = await signInStudentWithGoogle(payload);
+      if (res.redirecting) {
+        suppressAuthFlashRef.current = false;
+        return { ok: true, redirecting: true };
+      }
+      if (res.error || !res.data) {
+        suppressAuthFlashRef.current = false;
+        return { ok: false, error: res.error || 'Google sign-in failed.' };
+      }
+      if (res.data.needsPhoneCompletion) {
+        suppressAuthFlashRef.current = false;
+        return {
+          ok: true,
+          data: {
+            needsPhoneCompletion: true,
+            googleProfile: res.data.googleProfile,
+          },
+        };
+      }
+      const student = res.data.student;
+      const logs = res.data.logs ?? [];
+      if (!student) {
+        suppressAuthFlashRef.current = false;
+        return { ok: false, error: 'Could not load student profile.' };
+      }
+      setAuthUser(null);
+      setStudentSessionId(student.id);
+      setDbStudents([student]);
+      setCurrentStudentId(student.id);
+      setDataError(null);
+      setAttendanceLogs(logs);
+      setLastCreatedLogId(logs[0]?.id ?? null);
+      suppressAuthFlashRef.current = false;
+
+      const cfgRes = await fetchLabConfig(false);
+      if (cfgRes.data) {
+        applyPersistedConfig(cfgRes.data);
+      }
+      return { ok: true, data: { student } };
     },
     [applyPersistedConfig]
   );
@@ -730,6 +840,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdAt: log.created_at,
         sectionName: log.section_name || inferBayLabel(log.purpose || ''),
         durationLabel: formatDurationLabel(log.check_in, log.check_out),
+        checkInMethod: log.check_in_method,
+        geoDistanceMeters: log.geo_distance_meters,
+        geoAccuracyMeters: log.geo_accuracy_meters,
+        geoVerifiedAt: log.geo_verified_at,
       };
     });
   }, [attendanceLogs, dbStudents]);
@@ -792,48 +906,60 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // Direct student self-registration on the app
       suppressAuthFlashRef.current = true;
-      const res = await registerStudentAccount({
-        name,
-        email,
-        phone,
-        password: password || '',
-      });
+      try {
+        const res = await registerStudentAccount({
+          name,
+          email,
+          phone,
+          password: password || '',
+        });
 
-      if (res.error || !res.data) {
+        if (res.error || !res.data) {
+          suppressAuthFlashRef.current = false;
+          setSaving(false);
+          const msg = res.error || 'Failed to register student.';
+          showToast('Registration failed', 'error', msg);
+          return { ok: false, error: msg };
+        }
+
+        const created = res.data.student;
+        const alreadyRegistered = Boolean(res.data.alreadyRegistered);
+        setStudentSessionId(created.id);
+        setDbStudents([created]);
+        setCurrentStudentId(created.id);
+        setAttendanceLogs([]);
+        setDataError(null);
+        suppressAuthFlashRef.current = false;
+
+        if (alreadyRegistered) {
+          await refreshAllData(undefined, created.id);
+        } else {
+          const cfgRes = await fetchLabConfig();
+          if (cfgRes.data) {
+            applyPersistedConfig(cfgRes.data);
+          }
+        }
+
+        setSaving(false);
+        showToast(
+          alreadyRegistered ? 'Already registered' : 'Welcome to InnoLab!',
+          'success',
+          alreadyRegistered
+            ? `${created.name} is already registered — signed you in.`
+            : `${created.name} registered. You can now book and check into a slot.`
+        );
+        return { ok: true, data: created };
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message.includes('Missing or insufficient permissions')
+            ? 'Permission denied by Firestore security rules. Please try again or contact lab staff.'
+            : 'Unable to complete registration. Please try again.';
+        showToast('Registration failed', 'error', msg);
+        return { ok: false, error: msg, permissionDenied: true };
+      } finally {
         suppressAuthFlashRef.current = false;
         setSaving(false);
-        const msg = res.error || 'Failed to register student.';
-        showToast('Registration failed', 'error', msg);
-        return { ok: false, error: msg };
       }
-
-      const created = res.data.student;
-      const alreadyRegistered = Boolean(res.data.alreadyRegistered);
-      setStudentSessionId(created.id);
-      setDbStudents([created]);
-      setCurrentStudentId(created.id);
-      setAttendanceLogs([]);
-      setDataError(null);
-      suppressAuthFlashRef.current = false;
-
-      if (alreadyRegistered) {
-        await refreshAllData(undefined, created.id);
-      } else {
-        const cfgRes = await fetchLabConfig();
-        if (cfgRes.data) {
-          applyPersistedConfig(cfgRes.data);
-        }
-      }
-
-      setSaving(false);
-      showToast(
-        alreadyRegistered ? 'Already registered' : 'Welcome to InnoLab!',
-        'success',
-        alreadyRegistered
-          ? `${created.name} is already registered — signed you in.`
-          : `${created.name} registered. You can now book and check into a slot.`
-      );
-      return { ok: true, data: created };
     },
     [authUser, refreshAllData, showToast, applyPersistedConfig]
   );
@@ -1138,20 +1264,81 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const updateSettings = (patch: Partial<LabSettings>) => {
-    const next = { ...settings, ...patch };
-    setSettings(next);
-    void saveLabSettingsDoc(next).then((res) => {
+  const updateLabLocation: LabContextValue['updateLabLocation'] = useCallback(
+    async ({ latitude, longitude, geofenceRadiusMeters }) => {
+      setSaving(true);
+      const res = await saveLabLocationConfigDoc({
+        latitude,
+        longitude,
+        geofenceRadiusMeters,
+      });
+      setSaving(false);
+
       if (res.error) {
-        showToast('Could not save settings', 'error', res.error);
-      } else {
-        showToast(
-          'Settings saved',
-          'success',
-          'Lab settings saved and synced across portals.'
-        );
+        showToast('Could not save lab location', 'error', res.error);
+        return {
+          ok: false,
+          error: res.error,
+          permissionDenied: res.permissionDenied,
+        };
       }
-    });
+
+      setSettings((prev) => ({
+        ...prev,
+        latitude,
+        longitude,
+        geofenceRadiusMeters,
+        locationConfigured: true,
+      }));
+      showToast(
+        'Lab location saved',
+        'success',
+        `Geofence updated to ${latitude.toFixed(6)}, ${longitude.toFixed(6)} (${geofenceRadiusMeters}m radius).`
+      );
+      return { ok: true };
+    },
+    [showToast]
+  );
+
+  const updateSettings: LabContextValue['updateSettings'] = async (patch) => {
+    const next: LabSettings = {
+      ...settings,
+      ...patch,
+      locationConfigured:
+        patch.latitude !== undefined || patch.longitude !== undefined
+          ? true
+          : settings.locationConfigured,
+    };
+    setSettings(next);
+
+    const hasGeoChange =
+      patch.latitude !== undefined ||
+      patch.longitude !== undefined ||
+      patch.geofenceRadiusMeters !== undefined;
+
+    if (hasGeoChange) {
+      const geoRes = await saveLabLocationConfigDoc({
+        latitude: next.latitude,
+        longitude: next.longitude,
+        geofenceRadiusMeters: next.geofenceRadiusMeters,
+      });
+      if (geoRes.error) {
+        showToast('Could not save lab coordinates', 'error', geoRes.error);
+        return { ok: false, error: geoRes.error, permissionDenied: geoRes.permissionDenied };
+      }
+    }
+
+    const res = await saveLabSettingsDoc(next);
+    if (res.error) {
+      showToast('Could not save settings', 'error', res.error);
+      return { ok: false, error: res.error };
+    }
+    showToast(
+      'Settings saved',
+      'success',
+      'Lab settings saved and synced across portals.'
+    );
+    return { ok: true };
   };
 
   const addNotice = (notice: Omit<LabNotice, 'id' | 'createdAt'>) => {
@@ -1195,7 +1382,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isStudentSession: Boolean(!authUser && studentSessionId),
         signingOut,
         signIn,
+        signInWithGoogle,
         studentSignIn,
+        studentSignInWithGoogle,
         requestPasswordReset,
         signOut,
         students,
@@ -1238,6 +1427,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateTimeSlot,
         addTimeSlot,
         updateSettings,
+        updateLabLocation,
         addNotice,
         toggleNoticeActive,
         deleteNotice,

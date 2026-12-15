@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { LabProvider, useLab } from './context/LabContext';
 import { BrandMark } from './components/common/BrandMark';
 
@@ -24,6 +24,7 @@ import { SectionManagementPage } from './pages/admin/SectionManagementPage';
 import { TimeSlotManagementPage } from './pages/admin/TimeSlotManagementPage';
 import { LabSettingsPage } from './pages/admin/LabSettingsPage';
 import { ReportsAnalyticsPage } from './pages/admin/ReportsAnalyticsPage';
+import { GoogleSheetsPage } from './pages/admin/GoogleSheetsPage';
 
 // Lab In-Charge / Daily Sheet Pages
 import { DailySchedulePage } from './pages/incharge/DailySchedulePage';
@@ -74,9 +75,66 @@ const RequireStaffAuth: React.FC<{ children: React.ReactElement }> = ({ children
   return children;
 };
 
+interface ErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+class FirestoreErrorBoundary extends Component<
+  { children: ReactNode },
+  ErrorBoundaryState
+> {
+  state: ErrorBoundaryState = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      message: error.message || 'An unexpected application error occurred.',
+    };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Application ErrorBoundary caught:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-base font-bold text-[#091426]">
+                  Something went wrong
+                </h1>
+                <p className="text-xs text-slate-600 mt-1 break-words">
+                  {this.state.message}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#091426] hover:bg-[#162442] text-white text-xs font-semibold"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Reload App</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <LabProvider>
+    <FirestoreErrorBoundary>
+      <LabProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomeRedirect />} />
@@ -209,6 +267,14 @@ export default function App() {
               </RequireStaffAuth>
             }
           />
+          <Route
+            path="/admin/sheets"
+            element={
+              <RequireStaffAuth>
+                <GoogleSheetsPage />
+              </RequireStaffAuth>
+            }
+          />
 
           {/* Protected Lab In-Charge / Daily Sheet Desk (Supabase Auth staff session required) */}
           <Route
@@ -241,5 +307,6 @@ export default function App() {
         <ToastViewport />
       </BrowserRouter>
     </LabProvider>
+    </FirestoreErrorBoundary>
   );
 }
