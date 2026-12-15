@@ -5,4 +5,4 @@ dist
 .env.*.local
 *.local
 data/
-.env.example
+!.env.example
