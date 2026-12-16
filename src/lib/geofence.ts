@@ -1,6 +1,6 @@
 import type { GeoReading } from './db';
 
-export const DEFAULT_GEOFENCE_RADIUS_METERS = 15;
+export const DEFAULT_GEOFENCE_RADIUS_METERS = 50;
 export const LOW_GPS_ACCURACY_THRESHOLD_METERS = 50;
 
 export const HIGH_ACCURACY_GPS_OPTIONS: PositionOptions = {
@@ -210,7 +210,7 @@ export function captureCurrentLabCoordinates(): Promise<CaptureLabLocationResult
         const accuracyMeters = Math.round(position.coords.accuracy || 0);
         const poorAccuracy = accuracyMeters > LOW_GPS_ACCURACY_THRESHOLD_METERS;
         const poorAccuracyWarning = poorAccuracy
-          ? `Measured accuracy is ±${accuracyMeters}m (typical of desktop Wi-Fi). For a tight 15m geofence, stand inside the Innovation Lab and capture coordinates using a mobile device with Precise GPS enabled.`
+          ? `Measured accuracy is ±${accuracyMeters}m (typical of desktop Wi-Fi). For a tight geofence, stand inside the Innovation Lab and capture coordinates using a mobile device with Precise GPS enabled.`
           : null;
 
         resolve({

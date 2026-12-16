@@ -32,6 +32,10 @@
         "lastLoginAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "required": ["name", "email", "phone", "status", "createdAt"]
@@ -102,6 +106,10 @@
           "type": "string",
           "format": "date-time"
         },
+        "checkOutMethod": {
+          "type": "string",
+          "enum": ["Student", "Staff", "Auto"]
+        },
         "purpose": {
           "type": "string",
           "minLength": 3,
@@ -127,6 +135,10 @@
           "type": "object"
         },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -180,9 +192,23 @@
         "locationConfigured": {
           "type": "boolean"
         },
+        "autoCheckOutEnabled": {
+          "type": "boolean"
+        },
+        "autoCheckOutTimeIst": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "checkOutReminderMinutes": {
+          "type": "number"
+        },
         "updatedBy": {
           "type": "string",
           "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
         },
         "spreadsheetId": {
           "type": "string",

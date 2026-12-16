@@ -80,6 +80,7 @@ export interface DbAttendanceLog {
   section_id?: string;
   section_name?: string;
   check_in_method?: string;
+  check_out_method?: string;
   geo_distance_meters?: number;
   geo_accuracy_meters?: number;
   geo_verified_at?: string;
@@ -194,6 +195,8 @@ function mapAttendanceDocToLog(id: string, data: Record<string, unknown>): DbAtt
     section_name: typeof data.sectionName === 'string' ? data.sectionName : undefined,
     check_in_method:
       typeof data.checkInMethod === 'string' ? data.checkInMethod : undefined,
+    check_out_method:
+      typeof data.checkOutMethod === 'string' ? data.checkOutMethod : undefined,
     geo_distance_meters:
       geo && typeof geo.distanceMeters === 'number' ? geo.distanceMeters : undefined,
     geo_accuracy_meters:
@@ -854,6 +857,7 @@ async function createUserProfileBatch(
       status: 'active',
       createdAt: serverTimestamp(),
       lastLoginAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
     batch.set(doc(firestore, 'phoneIndex', phoneKey), { uid });
     await batch.commit();
@@ -1289,6 +1293,7 @@ export async function updateStudentRecord(
       name: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
+      updatedAt: serverTimestamp(),
     });
     await batch.commit();
 
@@ -1530,6 +1535,7 @@ export async function checkInStudent(
       checkInMethod: method,
       recordedBy: method === 'Manual' ? caller.uid : null,
       createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     };
 
     if (payload.sectionId) {
@@ -1643,7 +1649,12 @@ export async function checkOutLogById(logId: string): Promise<DbResult<DbAttenda
   }
 
   try {
-    const { db: firestore } = getReadyClients();
+    const { auth: primaryAuth, db: firestore } = getReadyClients();
+    const caller = primaryAuth.currentUser;
+    if (!caller) {
+      return { data: null, error: 'Please sign in to record check-out.' };
+    }
+
     const attendanceRef = doc(firestore, 'attendance', cleanLogId);
     const existingSnap = await getDoc(attendanceRef);
 
@@ -1660,11 +1671,23 @@ export async function checkOutLogById(logId: string): Promise<DbResult<DbAttenda
       };
     }
 
+    let checkOutMethod: 'Staff' | 'Student' = 'Student';
+    if (isSuperAdminEmail(caller.email)) {
+      checkOutMethod = 'Staff';
+    } else {
+      const callerStaff = await fetchStaffProfile(caller.uid, caller);
+      if (callerStaff.data) {
+        checkOutMethod = 'Staff';
+      }
+    }
+
     const studentId =
       typeof existingData.studentId === 'string' ? existingData.studentId : '';
     const batch = writeBatch(firestore);
     batch.update(attendanceRef, {
       checkOut: serverTimestamp(),
+      checkOutMethod,
+      updatedAt: serverTimestamp(),
     });
     if (studentId) {
       batch.delete(doc(firestore, 'openVisits', studentId));
@@ -1713,7 +1736,10 @@ export async function updateAttendancePurpose(
   try {
     const { db: firestore } = getReadyClients();
     const attendanceRef = doc(firestore, 'attendance', cleanLogId);
-    await updateDoc(attendanceRef, { purpose: cleanPurpose });
+    await updateDoc(attendanceRef, {
+      purpose: cleanPurpose,
+      updatedAt: serverTimestamp(),
+    });
     const updatedSnap = await getDoc(attendanceRef);
     if (!updatedSnap.exists()) {
       return { data: null, error: 'Attendance visit not found.' };
@@ -2028,7 +2054,10 @@ export async function signInStudentWithGoogle(payload?: {
           error: 'This student account is disabled. Contact lab staff.',
         };
       }
-      updateDoc(userRef, { lastLoginAt: serverTimestamp() }).catch(() => {});
+      updateDoc(userRef, {
+        lastLoginAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
       const logsRes = await fetchAttendanceLogsForStudent(user.uid);
       return {
         data: {
@@ -2152,8 +2181,11 @@ export async function loginStudentAccount(
       };
     }
 
-    // Best-effort lastLoginAt update
-    updateDoc(userRef, { lastLoginAt: serverTimestamp() }).catch(() => {});
+    // Best-effort lastLoginAt + updatedAt update
+    updateDoc(userRef, {
+      lastLoginAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
 
     const logsRes = await fetchAttendanceLogsForStudent(cred.user.uid);
     return {
@@ -2302,6 +2334,7 @@ export async function updateCurrentStudentAccount(payload: {
     batch.update(userRef, {
       name: cleanName,
       phone: cleanPhone,
+      updatedAt: serverTimestamp(),
     });
     await batch.commit();
 
@@ -2533,7 +2566,10 @@ export async function seedStaffDefaultsIfEmpty(): Promise<void> {
     let hasWrites = false;
 
     if (!settingsSnap.exists()) {
-      batch.set(doc(db, 'settings', 'lab'), DEFAULT_LAB_SETTINGS);
+      batch.set(doc(db, 'settings', 'lab'), {
+        ...DEFAULT_LAB_SETTINGS,
+        updatedAt: serverTimestamp(),
+      });
       hasWrites = true;
     }
 
@@ -2570,7 +2606,14 @@ export async function saveLabSettingsDoc(
   if (cfgErr) return cfgErr;
   try {
     const { db: firestore } = getReadyClients();
-    await setDoc(doc(firestore, 'settings', 'lab'), settings, { merge: true });
+    await setDoc(
+      doc(firestore, 'settings', 'lab'),
+      {
+        ...settings,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
     return { data: true, error: null };
   } catch (err) {
     if (isPermissionDeniedError(err)) {
@@ -2634,6 +2677,8 @@ export async function saveLabLocationConfigDoc(payload: {
           longitude: payload.longitude,
           geofenceRadiusMeters: payload.geofenceRadiusMeters,
           locationConfigured: true,
+          updatedBy,
+          updatedAt: serverTimestamp(),
         },
         { merge: true }
       ),

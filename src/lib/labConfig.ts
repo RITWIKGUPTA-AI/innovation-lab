@@ -102,7 +102,7 @@ export const DEFAULT_TIME_SLOTS: TimeSlot[] = [
 export const DEFAULT_LAB_SETTINGS: LabSettings = {
   labName: 'InnoLab',
   institutionName: 'Engineering Innovation Center',
-  geofenceRadiusMeters: 15,
+  geofenceRadiusMeters: 50,
   latitude: 28.4595,
   longitude: 77.0266,
   locationConfigured: false,
