@@ -1,0 +1,3 @@
+{
+  "_comment": "Download the real google-services.json from Firebase Console -> Project settings -> Your apps -> Android app (package name: com.innolab.attendance) in project gen-lang-client-0885621755 and save it as android-app/app/google-services.json."
+}
