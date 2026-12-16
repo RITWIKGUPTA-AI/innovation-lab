@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "954317027821-5as9v5npug2o8mf7ntvove6b4fv27re5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.innolab.attendance",
+            "certificate_hash": "276e1b22e435eb68c62e0f0541d697d2766f88a7"
+          }
+        },
+        {
           "client_id": "954317027821-kpiuregv92m5s2ubcjk5s6vqm1aqktk9.apps.googleusercontent.com",
           "client_type": 3
         }
