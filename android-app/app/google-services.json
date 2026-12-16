@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "954317027821",
+    "project_id": "gen-lang-client-0885621755",
+    "storage_bucket": "gen-lang-client-0885621755.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:954317027821:android:d8ecc41e1d76115ebd0fe4",
+        "android_client_info": {
+          "package_name": "com.innolab.attendance"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "954317027821-kpiuregv92m5s2ubcjk5s6vqm1aqktk9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDVrUYCEtHuBCzftzr4pg6oBbSl0X0srM4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "954317027821-kpiuregv92m5s2ubcjk5s6vqm1aqktk9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
