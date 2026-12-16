@@ -1,0 +1,236 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Booking Confirmation — InnoLab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#D97707',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'info-container': '#DBEAFE',
+        'on-info-container': '#1E3A8A',
+        'light-primary': '#091426',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1E293B',
+        'light-on-primary-container': '#E2E8F0',
+        'light-secondary': '#904D00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4D2600',
+        'light-tertiary': '#1E1200',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFEEDA',
+        'light-on-tertiary-container': '#3E2E13',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF8FA',
+        'light-on-background': '#1B1B1D',
+        'light-surface': '#FBF8FA',
+        'light-surface-dim': '#DCD9DB',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F4',
+        'light-surface-container': '#F0EDEF',
+        'light-surface-container-high': '#EAE7E9',
+        'light-surface-container-highest': '#E4E2E3',
+        'light-on-surface': '#1B1B1D',
+        'light-surface-variant': '#E1E2E9',
+        'light-on-surface-variant': '#45474C',
+        'light-outline': '#75777D',
+        'light-outline-variant': '#C5C6CD',
+        'light-inverse-surface': '#303032',
+        'light-inverse-on-surface': '#F3F0F2',
+        'light-inverse-primary': '#BCC7DE',
+        'dark-primary': '#BCC7DE',
+        'dark-on-primary': '#263143',
+        'dark-primary-container': '#1E293B',
+        'dark-on-primary-container': '#D8E3FB',
+        'dark-secondary': '#FFB77D',
+        'dark-on-secondary': '#4D2600',
+        'dark-secondary-container': '#6E3900',
+        'dark-on-secondary-container': '#FFDCC3',
+        'dark-tertiary': '#DDC39D',
+        'dark-on-tertiary': '#3E2E13',
+        'dark-tertiary-container': '#564427',
+        'dark-on-tertiary-container': '#FADFB8',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131315',
+        'dark-on-background': '#E4E2E3',
+        'dark-surface': '#131315',
+        'dark-surface-dim': '#131315',
+        'dark-surface-bright': '#39393A',
+        'dark-surface-container-lowest': '#0E0E0F',
+        'dark-surface-container-low': '#1B1B1D',
+        'dark-surface-container': '#1F1F21',
+        'dark-surface-container-high': '#2A2A2B',
+        'dark-surface-container-highest': '#353536',
+        'dark-on-surface': '#E4E2E3',
+        'dark-surface-variant': '#45474C',
+        'dark-on-surface-variant': '#C5C6CD',
+        'dark-outline': '#8F9097',
+        'dark-outline-variant': '#45474C',
+        'dark-inverse-surface': '#E4E2E3',
+        'dark-inverse-on-surface': '#303032',
+        'dark-inverse-primary': '#545F73',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"DM Sans"', 'sans-serif'],
+        'headline': ['"DM Sans"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col justify-between px-page-margin py-gutter-xl max-w-md mx-auto" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <main class="my-auto flex flex-col gap-gutter-lg">
+      <!-- Success Header -->
+      <section class="flex flex-col items-center text-center gap-gutter-sm">
+        <div class="w-14 h-14 rounded-full bg-success-container text-on-success-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-[32px]" aria-hidden="true">check_circle</span>
+        </div>
+        <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Seat Confirmed</h1>
+        <p class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">
+          Your Innovation Lab seat is reserved. Check in via GPS within 15 minutes of your slot start.
+        </p>
+      </section>
+
+      <!-- Booking Pass Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-lg">
+        <!-- Prominent Reference Number -->
+        <div class="rounded bg-light-surface-container-low border border-light-outline-variant p-gutter-md flex flex-col items-center text-center gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider" data-design-text-token="label-sm">Booking Reference</span>
+          <span class="font-mono text-headline-md text-light-primary tabular-nums select-all" data-design-text-token="headline-md">IL-2026-4819</span>
+        </div>
+
+        <!-- Details Grid -->
+        <dl class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
+            <dt class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Student</dt>
+            <dd class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Rahul Sharma</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
+            <dt class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Roll Number</dt>
+            <dd class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">ME21B042</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
+            <dt class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Section</dt>
+            <dd class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Robotics Bay · Seat R-08</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
+            <dt class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Date</dt>
+            <dd class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">03 Dec 2026</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
+            <dt class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Time Slot</dt>
+            <dd class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">09:00 AM – 11:00 AM</dd>
+          </div>
+          <div class="flex items-center justify-between">
+            <dt class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Reason</dt>
+            <dd class="font-label text-label-md text-light-on-surface text-right" data-design-text-token="label-md">Capstone / Final Year Project</dd>
+          </div>
+        </dl>
+      </article>
+
+      <!-- PDF Toast Feedback -->
+      <div id="pdf-toast" role="status" class="hidden rounded border border-success bg-success-container px-gutter-md py-gutter-sm flex items-center gap-gutter-sm text-on-success-container">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">task_alt</span>
+        <span class="font-body text-body-sm" data-design-text-token="body-sm">Confirmation pass <span class="font-mono">IL-2026-4819.pdf</span> ready.</span>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex flex-col gap-gutter-sm">
+        <button id="pdf-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low rounded px-gutter-lg py-gutter-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Download Confirmation PDF</span>
+        </button>
+
+        <a href="../student-my-bookings/MyBookings.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container rounded px-gutter-lg py-gutter-md transition-colors duration-state-change ease-state-change">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">View My Bookings</span>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    document.getElementById('pdf-btn').addEventListener('click', () => {
+      document.getElementById('pdf-toast').classList.remove('hidden');
+    });
+  </script>
+
+
+</body></html>

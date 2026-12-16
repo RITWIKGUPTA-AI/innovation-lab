@@ -1,0 +1,356 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Booking — InnoLab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#D97707',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'info-container': '#DBEAFE',
+        'on-info-container': '#1E3A8A',
+        'light-primary': '#091426',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1E293B',
+        'light-on-primary-container': '#E2E8F0',
+        'light-secondary': '#904D00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4D2600',
+        'light-tertiary': '#1E1200',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFEEDA',
+        'light-on-tertiary-container': '#3E2E13',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF8FA',
+        'light-on-background': '#1B1B1D',
+        'light-surface': '#FBF8FA',
+        'light-surface-dim': '#DCD9DB',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F4',
+        'light-surface-container': '#F0EDEF',
+        'light-surface-container-high': '#EAE7E9',
+        'light-surface-container-highest': '#E4E2E3',
+        'light-on-surface': '#1B1B1D',
+        'light-surface-variant': '#E1E2E9',
+        'light-on-surface-variant': '#45474C',
+        'light-outline': '#75777D',
+        'light-outline-variant': '#C5C6CD',
+        'light-inverse-surface': '#303032',
+        'light-inverse-on-surface': '#F3F0F2',
+        'light-inverse-primary': '#BCC7DE',
+        'dark-primary': '#BCC7DE',
+        'dark-on-primary': '#263143',
+        'dark-primary-container': '#1E293B',
+        'dark-on-primary-container': '#D8E3FB',
+        'dark-secondary': '#FFB77D',
+        'dark-on-secondary': '#4D2600',
+        'dark-secondary-container': '#6E3900',
+        'dark-on-secondary-container': '#FFDCC3',
+        'dark-tertiary': '#DDC39D',
+        'dark-on-tertiary': '#3E2E13',
+        'dark-tertiary-container': '#564427',
+        'dark-on-tertiary-container': '#FADFB8',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131315',
+        'dark-on-background': '#E4E2E3',
+        'dark-surface': '#131315',
+        'dark-surface-dim': '#131315',
+        'dark-surface-bright': '#39393A',
+        'dark-surface-container-lowest': '#0E0E0F',
+        'dark-surface-container-low': '#1B1B1D',
+        'dark-surface-container': '#1F1F21',
+        'dark-surface-container-high': '#2A2A2B',
+        'dark-surface-container-highest': '#353536',
+        'dark-on-surface': '#E4E2E3',
+        'dark-surface-variant': '#45474C',
+        'dark-on-surface-variant': '#C5C6CD',
+        'dark-outline': '#8F9097',
+        'dark-outline-variant': '#45474C',
+        'dark-inverse-surface': '#E4E2E3',
+        'dark-inverse-on-surface': '#303032',
+        'dark-inverse-primary': '#545F73',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"DM Sans"', 'sans-serif'],
+        'headline': ['"DM Sans"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col max-w-md mx-auto pb-8" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Contextual Task Flow Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center gap-gutter-md">
+      <a href="../student-home/StudentHome.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to Student Home" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low">
+        <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+      </a>
+      <div>
+        <h1 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Book a Lab Seat</h1>
+        <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Select date, lab section, and time slot</p>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+      <!-- Auto-populated Student Identity -->
+      <section class="rounded-md bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-gutter-sm flex items-center justify-between">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">person</span>
+          <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Rahul Sharma</span>
+        </div>
+        <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">ME21B042</span>
+      </section>
+
+      <!-- Step 1: Select Date -->
+      <section class="flex flex-col gap-gutter-sm">
+        <label for="booking-date" class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">1. Date</label>
+        <input id="booking-date" type="date" value="2026-12-03" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </section>
+
+      <!-- Step 2: Select Section -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">2. Lab Section</h2>
+        <div class="flex flex-col gap-gutter-sm" role="radiogroup" aria-label="Lab sections">
+          <!-- Robotics: Green (Plenty available) -->
+          <button type="button" data-section="Robotics" data-slots="[&#34;09:00 AM – 11:00 AM&#34;,&#34;11:30 AM – 01:30 PM&#34;,&#34;02:00 PM – 04:00 PM&#34;]" class="section-option text-left bg-light-surface-container-lowest border-2 border-light-primary rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm transition-colors duration-state-change ease-state-change">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Robotics</span>
+              <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Soldering, ROS2 rigs &amp; servo benches</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+              <span class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">14 / 20 free</span>
+            </span>
+          </button>
+
+          <!-- Drone: Orange (Few seats left) -->
+          <button type="button" data-section="Drone" data-slots="[&#34;10:00 AM – 12:00 PM&#34;,&#34;03:00 PM – 05:00 PM&#34;]" class="section-option text-left bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm transition-colors duration-state-change ease-state-change">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Drone</span>
+              <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Indoor flight cage &amp; telemetry bench</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+              <span class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">3 / 12 left</span>
+            </span>
+          </button>
+
+          <!-- AI: Red (Full / Disabled) -->
+          <button type="button" disabled aria-disabled="true" class="text-left bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm cursor-not-allowed">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-headline text-headline-sm text-light-on-surface-variant" data-design-text-token="headline-sm">AI</span>
+              <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">GPU workstations &amp; vision cluster</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-error-container text-light-on-error-container shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-light-error" aria-hidden="true"></span>
+              <span class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">0 / 16 full</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Step 3: Section-specific Time Slots -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">3. Available Time Slot</h2>
+        <div id="slot-container" class="grid grid-cols-1 gap-gutter-sm">
+          <button type="button" data-slot="09:00 AM – 11:00 AM" class="slot-btn text-left rounded border-2 border-light-primary bg-light-surface-container-lowest px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">09:00 AM – 11:00 AM</span>
+            <span class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">Selected</span>
+          </button>
+          <button type="button" data-slot="11:30 AM – 01:30 PM" class="slot-btn text-left rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">11:30 AM – 01:30 PM</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">6 seats left</span>
+          </button>
+          <button type="button" data-slot="02:00 PM – 04:00 PM" class="slot-btn text-left rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">02:00 PM – 04:00 PM</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">5 seats left</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Step 4: Reason Dropdown -->
+      <section class="flex flex-col gap-gutter-sm">
+        <label for="booking-reason" class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">4. Purpose of Visit</label>
+        <select id="booking-reason" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+          <option value="Capstone / Final Year Project">Capstone / Final Year Project</option>
+          <option value="Course Lab Assignment">Course Lab Assignment</option>
+          <option value="Hackathon / Competition Prep">Hackathon / Competition Prep</option>
+          <option value="Hardware Testing &amp; Prototyping">Hardware Testing &amp; Prototyping</option>
+          <option value="Other">Other (specify)</option>
+        </select>
+
+        <div id="other-reason-wrap" class="hidden flex flex-col gap-gutter-xs mt-gutter-xs">
+          <label for="other-reason-input" class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Specify Reason</label>
+          <input id="other-reason-input" type="text" placeholder="Briefly describe your work" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+        </div>
+      </section>
+
+      <!-- Booking Summary -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Booking Summary</h2>
+        <div class="flex flex-col gap-gutter-xs text-body-sm">
+          <div class="flex justify-between">
+            <span class="text-light-on-surface-variant" data-design-text-token="body-sm">Section</span>
+            <span id="summary-section" class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Robotics</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-light-on-surface-variant" data-design-text-token="body-sm">Date</span>
+            <span id="summary-date" class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">03 Dec 2026</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-light-on-surface-variant" data-design-text-token="body-sm">Time Slot</span>
+            <span id="summary-slot" class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">09:00 AM – 11:00 AM</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-light-on-surface-variant" data-design-text-token="body-sm">Reason</span>
+            <span id="summary-reason" class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Capstone / Final Year Project</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Book Seat CTA -->
+      <a href="../student-booking-confirmation/BookingConfirmation.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change rounded px-gutter-lg py-gutter-md">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Book Seat</span>
+      </a>
+    </main>
+  </div>
+
+  <script>
+    const reasonSelect = document.getElementById('booking-reason');
+    const otherWrap = document.getElementById('other-reason-wrap');
+    const summaryReason = document.getElementById('summary-reason');
+    const summarySection = document.getElementById('summary-section');
+    const summarySlot = document.getElementById('summary-slot');
+    const slotContainer = document.getElementById('slot-container');
+
+    reasonSelect.addEventListener('change', () => {
+      if (reasonSelect.value === 'Other') {
+        otherWrap.classList.remove('hidden');
+        summaryReason.textContent = 'Other';
+      } else {
+        otherWrap.classList.add('hidden');
+        summaryReason.textContent = reasonSelect.value;
+      }
+    });
+
+    document.querySelectorAll('.section-option').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.section-option').forEach((b) => {
+          b.classList.remove('border-2', 'border-light-primary');
+          b.classList.add('border', 'border-light-outline-variant');
+        });
+        btn.classList.remove('border', 'border-light-outline-variant');
+        btn.classList.add('border-2', 'border-light-primary');
+        summarySection.textContent = btn.dataset.section;
+
+        const slots = JSON.parse(btn.dataset.slots);
+        slotContainer.innerHTML = slots.map((s, idx) => `
+          <button type="button" data-slot="${s}" class="slot-btn text-left rounded ${idx === 0 ? 'border-2 border-light-primary' : 'border border-light-outline-variant'} bg-light-surface-container-lowest px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">${s}</span>
+            <span class="font-label text-label-sm ${idx === 0 ? 'text-light-primary' : 'text-light-on-surface-variant'}">${idx === 0 ? 'Selected' : 'Available'}</span>
+          </button>
+        `).join('');
+        summarySlot.textContent = slots[0];
+        bindSlotButtons();
+      });
+    });
+
+    function bindSlotButtons() {
+      document.querySelectorAll('.slot-btn').forEach((sBtn) => {
+        sBtn.addEventListener('click', () => {
+          document.querySelectorAll('.slot-btn').forEach((b) => {
+            b.classList.remove('border-2', 'border-light-primary');
+            b.classList.add('border', 'border-light-outline-variant');
+            b.lastElementChild.textContent = 'Available';
+            b.lastElementChild.className = 'font-body text-body-sm text-light-on-surface-variant';
+          });
+          sBtn.classList.remove('border', 'border-light-outline-variant');
+          sBtn.classList.add('border-2', 'border-light-primary');
+          sBtn.lastElementChild.textContent = 'Selected';
+          sBtn.lastElementChild.className = 'font-label text-label-sm text-light-primary';
+          summarySlot.textContent = sBtn.dataset.slot;
+        });
+      });
+    }
+    bindSlotButtons();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,385 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered student profile stored in Firestore users/{uid}.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "blocked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "email", "phone", "status", "createdAt"]
+    },
+    "PhoneIndexEntry": {
+      "title": "PhoneIndexEntry",
+      "description": "Uniqueness index mapping normalized phone digits to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid"]
+    },
+    "OpenVisitLock": {
+      "title": "OpenVisitLock",
+      "description": "Lock document enforcing at most one open lab visit per student.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "checkIn": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["logId", "checkIn"]
+    },
+    "AttendanceLog": {
+      "title": "AttendanceLog",
+      "description": "Student lab check-in and check-out attendance entry.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "studentEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "logDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "checkIn": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "checkOut": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "checkOutMethod": {
+          "type": "string",
+          "enum": ["Student", "Staff", "Auto"]
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "checkInMethod": {
+          "type": "string",
+          "enum": ["GPS", "Direct", "Manual"]
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sectionId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sectionName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "geo": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studentId", "logDate", "checkIn", "purpose", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized staff or admin role document.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin", "incharge"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        }
+      },
+      "required": ["role", "name", "email"]
+    },
+    "LabSettingsDoc": {
+      "title": "LabSettingsDoc",
+      "description": "Global lab configuration and Google Sheets sync configuration.",
+      "type": "object",
+      "properties": {
+        "labName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "institutionName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "geofenceRadiusMeters": {
+          "type": "number"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "locationConfigured": {
+          "type": "boolean"
+        },
+        "autoCheckOutEnabled": {
+          "type": "boolean"
+        },
+        "autoCheckOutTimeIst": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "checkOutReminderMinutes": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "spreadsheetId": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "spreadsheetTitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "spreadsheetUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "permanentSheetName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "dailySheetName": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    },
+    "LabNoticeDoc": {
+      "title": "LabNoticeDoc",
+      "description": "Lab announcement or maintenance alert visible to signed-in users.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000
+        },
+        "type": {
+          "type": "string",
+          "enum": ["maintenance", "policy", "general"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAtServer": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "message", "type", "active"]
+    },
+    "LabSectionDoc": {
+      "title": "LabSectionDoc",
+      "description": "Innovation Lab physical bay configuration.",
+      "type": "object",
+      "properties": {
+        "shortName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "totalSeats": {
+          "type": "number"
+        },
+        "seatPrefix": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Open", "Maintenance", "Closed"]
+        },
+        "supervisor": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "equipment": {
+          "type": "array"
+        },
+        "maintenanceNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": ["shortName", "name", "totalSeats", "seatPrefix", "status"]
+    },
+    "TimeSlotDoc": {
+      "title": "TimeSlotDoc",
+      "description": "Scheduled lab operating time slot.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "startTime": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "endTime": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "defaultCapacity": {
+          "type": "number"
+        },
+        "seatsLeftBySection": {
+          "type": "object"
+        }
+      },
+      "required": ["label", "startTime", "endTime", "enabled", "defaultCapacity"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student profile documents keyed by Firebase Auth UID (PII protected to owner and staff)."
+    },
+    "/phoneIndex/{phoneKey}": {
+      "schema": { "$ref": "#/entities/PhoneIndexEntry" },
+      "description": "Normalized phone number uniqueness lookup."
+    },
+    "/openVisits/{uid}": {
+      "schema": { "$ref": "#/entities/OpenVisitLock" },
+      "description": "Per-student lock document enforcing a single concurrent active visit."
+    },
+    "/attendance/{logId}": {
+      "schema": { "$ref": "#/entities/AttendanceLog" },
+      "description": "Check-in and check-out attendance logs."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff and admin role assignments."
+    },
+    "/settings/{docId}": {
+      "schema": { "$ref": "#/entities/LabSettingsDoc" },
+      "description": "Lab geofence settings and Google Sheets integration settings."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/LabNoticeDoc" },
+      "description": "Active and archived lab announcements."
+    },
+    "/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/LabSectionDoc" },
+      "description": "Lab bays and seat capacity metadata."
+    },
+    "/timeSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/TimeSlotDoc" },
+      "description": "Available daily time slot windows."
+    }
+  }
+}
